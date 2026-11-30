@@ -93,6 +93,9 @@ export async function startDemo(product: DemoProduct, cookies: AstroCookies): Pr
     hashPassword(randomBytes(24).toString('hex')),
     'زائر',
   ]);
+  // The demo is gone in a day, but that it was started is kept: the owner's
+  // dashboard counts these to say how many people tried each product.
+  await collect("insert into events (id, actor, action, detail) values ($1, 'زائر', 'demo_started', $2)", [newId(), product]);
   await queryAll(statements);
 
   await startSession(cookies, userId);
