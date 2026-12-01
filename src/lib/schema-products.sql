@@ -286,3 +286,88 @@ create table if not exists gym_visits (
 );
 
 create index if not exists gym_visits_by_day on gym_visits (gym_id, day);
+
+-- ===========================================================================
+-- Product: tutoring centres
+--
+-- Groups, the students in them, who attended each lesson and who paid each
+-- month's fee. A fee is per student, per group, per month ('YYYY-MM').
+-- ===========================================================================
+
+-- What makes an account a centre. Shares its id with the account.
+create table if not exists centers (
+  id text primary key references accounts (id) on delete cascade,
+  address text not null default '',
+  phone text not null default '',
+  whatsapp text not null default '',
+  about text not null default '',
+  map_url text not null default ''
+);
+
+create table if not exists center_groups (
+  id text primary key,
+  center_id text not null references centers (id) on delete cascade,
+  name text not null,
+  teacher text not null default '',
+  -- When it meets, as the centre writes it.
+  schedule text not null default '',
+  -- The monthly fee in whole Egyptian pounds. 0 shows no price.
+  fee integer not null default 0 check (fee >= 0),
+  sort_order integer not null default 0,
+  -- A closed group stays, so its attendance and payments keep their name.
+  is_active boolean not null default true
+);
+
+create table if not exists center_students (
+  id text primary key,
+  center_id text not null references centers (id) on delete cascade,
+  -- A short number the centre and the family say out loud; counts up from 1 in each centre.
+  number integer not null,
+  name text not null,
+  phone text not null default '',
+  -- Who the centre calls about attendance and fees. Siblings share one.
+  parent_phone text not null default '',
+  note text not null default '',
+  joined_on text not null check (joined_on ~ '^\d{4}-\d{2}-\d{2}$'),
+  unique (center_id, number)
+);
+
+create index if not exists center_students_by_parent on center_students (center_id, parent_phone);
+
+-- Which students are in which groups.
+create table if not exists center_enrollments (
+  center_id text not null references centers (id) on delete cascade,
+  group_id text not null references center_groups (id) on delete cascade,
+  student_id text not null references center_students (id) on delete cascade,
+  primary key (group_id, student_id)
+);
+
+create index if not exists center_enrollments_by_student on center_enrollments (student_id);
+
+-- One row per student per lesson that was marked: present or absent.
+create table if not exists center_attendance (
+  center_id text not null references centers (id) on delete cascade,
+  group_id text not null references center_groups (id) on delete cascade,
+  student_id text not null references center_students (id) on delete cascade,
+  day text not null check (day ~ '^\d{4}-\d{2}-\d{2}$'),
+  present boolean not null,
+  primary key (group_id, student_id, day)
+);
+
+create index if not exists center_attendance_by_day on center_attendance (center_id, day);
+create index if not exists center_attendance_by_student on center_attendance (student_id, day desc);
+
+-- Money received towards one student's fee for one group and one month.
+create table if not exists center_payments (
+  id text primary key,
+  center_id text not null references centers (id) on delete cascade,
+  student_id text not null references center_students (id) on delete cascade,
+  group_id text not null references center_groups (id) on delete cascade,
+  month text not null check (month ~ '^\d{4}-\d{2}$'),
+  amount integer not null check (amount >= 0),
+  paid_on text not null check (paid_on ~ '^\d{4}-\d{2}-\d{2}$'),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists center_payments_by_month on center_payments (center_id, month);
+create index if not exists center_payments_by_student on center_payments (student_id, month);

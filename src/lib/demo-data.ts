@@ -87,6 +87,7 @@ export const demoNames = {
   restaurant: { name: 'مشويات الحاتي', contact: 'أ. محمود الحاتي' },
   cafe: { name: 'كافيه روقان', contact: 'أ. يوسف منير' },
   gym: { name: 'باور جيم', contact: 'كابتن هشام' },
+  center: { name: 'سنتر التفوق', contact: 'أ. مصطفى كمال' },
 } as const;
 
 /** What a barbershop offers, in place of a clinic's kinds of visit. */
@@ -372,6 +373,97 @@ export async function fillGym(run: Run, accountId: string, today: string): Promi
         ago,
         20 + pick(index + ago, 240),
       ]);
+    }
+  }
+}
+
+const centerGroups: [name: string, teacher: string, schedule: string, fee: number, weekdays: number[]][] = [
+  ['تالتة إعدادي · رياضة', 'أ. مصطفى كمال', 'سبت وثلاثاء 5 مساءً', 350, [6, 2]],
+  ['تالتة إعدادي · علوم', 'أ. هالة سليمان', 'أحد وأربعاء 6 مساءً', 300, [0, 3]],
+  ['أولى ثانوي · فيزياء', 'أ. طارق عبد الحميد', 'اثنين وخميس 7 مساءً', 450, [1, 4]],
+  ['أولى ثانوي · إنجليزي', 'أ. نهى فوزي', 'سبت وأربعاء 7 مساءً', 400, [6, 3]],
+];
+
+const studentNames = [
+  'يوسف أحمد', 'مريم خالد', 'عمر محمود', 'سلمى إبراهيم', 'آدم طارق', 'جنى حسام', 'مالك وليد', 'فرح سامح', 'ياسين عادل', 'لينا مجدي',
+  'حمزة شريف', 'روان أشرف', 'زياد هاني', 'ملك تامر', 'أنس رامي', 'هنا كريم', 'عبد الله ياسر', 'نور علاء', 'كريم سعيد', 'تالين عمرو',
+  'سيف مصطفى', 'جودي نبيل', 'إياد فتحي', 'ريتاج حازم', 'باسل جمال', 'لمار وائل', 'مازن إيهاب', 'دانا صلاح',
+];
+
+/**
+ * Makes an existing account a tutoring centre with four groups and
+ * twenty-eight students: three weeks of marked lessons, most of this
+ * month's fees paid and a few still owed, so every screen has something to show.
+ */
+export async function fillCenter(run: Run, accountId: string, today: string): Promise<void> {
+  await run(
+    `insert into centers (id, address, phone, whatsapp, about)
+     values ($1, '7 شارع الهرم، بجوار محطة المترو، الجيزة', '01000000000', '01000000000', $2)`,
+    [accountId, 'مجموعات صغيرة للإعدادي والثانوي مع مدرسين خبرة. متابعة أسبوعية مع ولي الأمر وامتحان كل شهر.'],
+  );
+
+  const groups: { id: string; fee: number; weekdays: number[] }[] = [];
+  for (const [order, [name, teacher, schedule, fee, weekdays]] of centerGroups.entries()) {
+    const id = crypto.randomUUID();
+    groups.push({ id, fee, weekdays });
+    await run('insert into center_groups (id, center_id, name, teacher, schedule, fee, sort_order) values ($1, $2, $3, $4, $5, $6, $7)', [id, accountId, name, teacher, schedule, fee, order + 1]);
+  }
+
+  const month = today.slice(0, 7);
+  const lastMonth = addDays(`${month}-01`, -1).slice(0, 7);
+  for (const [index, name] of studentNames.entries()) {
+    const studentId = crypto.randomUUID();
+    await run('insert into center_students (id, center_id, number, name, phone, parent_phone, note, joined_on) values ($1, $2, $3, $4, $5, $6, $7, $8)', [
+      studentId,
+      accountId,
+      index + 1,
+      name,
+      '',
+      `0111${String(2000000 + index * 6151).slice(0, 7)}`,
+      index === 0 ? 'محتاج مراجعة على الهندسة. والده بيتابع كل أسبوع.' : '',
+      addDays(today, -40 - pick(index, 60)),
+    ]);
+
+    // The first half are in the prep groups, the rest in the secondary ones; some take both subjects.
+    const own = index < 14 ? [groups[0], ...(index % 3 === 0 ? [] : [groups[1]])] : [groups[2], ...(index % 3 === 0 ? [] : [groups[3]])];
+    for (const group of own) {
+      await run('insert into center_enrollments (center_id, group_id, student_id) values ($1, $2, $3)', [accountId, group.id, studentId]);
+
+      // The last three weeks of lessons, on the group's own days. A few students miss a lesson now and then.
+      for (let ago = 21; ago >= 1; ago--) {
+        const day = addDays(today, -ago);
+        if (!group.weekdays.includes(weekdayOf(day))) continue;
+        await run('insert into center_attendance (center_id, group_id, student_id, day, present) values ($1, $2, $3, $4, $5)', [
+          accountId,
+          group.id,
+          studentId,
+          day,
+          pick(index * 13 + ago * 7 + group.fee, 8) !== 0,
+        ]);
+      }
+
+      // Last month is paid by everyone; this month by most, with a few part payments.
+      await run('insert into center_payments (id, center_id, student_id, group_id, month, amount, paid_on) values ($1, $2, $3, $4, $5, $6, $7)', [
+        crypto.randomUUID(),
+        accountId,
+        studentId,
+        group.id,
+        lastMonth,
+        group.fee,
+        `${lastMonth}-05`,
+      ]);
+      const paysNow = index % 4 !== 3;
+      if (paysNow) {
+        await run('insert into center_payments (id, center_id, student_id, group_id, month, amount, paid_on) values ($1, $2, $3, $4, $5, $6, $7)', [
+          crypto.randomUUID(),
+          accountId,
+          studentId,
+          group.id,
+          month,
+          index % 9 === 5 ? group.fee - 150 : group.fee,
+          today,
+        ]);
+      }
     }
   }
 }

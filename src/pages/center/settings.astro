@@ -1,0 +1,151 @@
+---
+/** Centre settings: what parents see about the place, and the groups with their teachers, times and fees. */
+import Icon from '../../components/Icon.astro';
+import Center from '../../layouts/Center.astro';
+import { addGroup, getCenterById, getGroups, updateCenterDetails, updateGroup } from '../../lib/centers';
+import { text, wholeNumber } from '../../lib/validate';
+
+let { center } = Astro.locals;
+const problems: string[] = [];
+let saved = Astro.url.searchParams.has('saved');
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = text(form, '_action', 20);
+
+  if (action === 'details') {
+    const name = text(form, 'name', 80);
+    const mapUrl = text(form, 'map_url', 300);
+    if (!name) problems.push('اسم السنتر مطلوب.');
+    if (mapUrl && !/^https:\/\//.test(mapUrl)) problems.push('رابط الخريطة لازم يبدأ بـ https://');
+
+    if (problems.length === 0) {
+      await updateCenterDetails(center.id, {
+        name,
+        address: text(form, 'address', 200),
+        phone: text(form, 'phone', 20),
+        whatsapp: text(form, 'whatsapp', 20),
+        about: text(form, 'about', 500),
+        map_url: mapUrl,
+      });
+    }
+  }
+
+  if (action === 'group-add' || action === 'group-update') {
+    const name = text(form, 'name', 60);
+    const fee = wholeNumber(form, 'fee', 0, 1_000_000);
+    if (!name) problems.push('اسم المجموعة مطلوب.');
+    if (fee === null) problems.push('المصاريف لازم تكون رقم. اكتب 0 لو مش محددة.');
+
+    if (problems.length === 0 && fee !== null) {
+      const group = { name, teacher: text(form, 'teacher', 60), schedule: text(form, 'schedule', 80), fee };
+      if (action === 'group-add') await addGroup(center.id, group);
+      else await updateGroup(center.id, text(form, 'id', 40), { ...group, is_active: form.has('is_active') });
+    }
+  }
+
+  if (problems.length === 0) return Astro.redirect('/center/settings?saved');
+  saved = false;
+  center = (await getCenterById(center.id)) ?? center;
+}
+
+const groups = await getGroups(center.id, { includeRetired: true });
+---
+
+<Center title="الإعدادات" subtitle="بيانات السنتر والمجموعات والمصاريف">
+  <a slot="actions" class="btn btn--sm btn--soft" href={`/${center.slug}`} target="_blank" rel="noopener"><Icon name="external" />صفحة السنتر</a>
+
+  {saved && <p class="notice" role="status"><Icon name="check" />اتحفظ.</p>}
+  {
+    problems.length > 0 && (
+      <div class="notice notice--error" role="alert">
+        <Icon name="ban" />
+        <ul>{problems.map((problem) => <li>{problem}</li>)}</ul>
+      </div>
+    )
+  }
+
+  <form class="card" method="post">
+    <input type="hidden" name="_action" value="details" />
+    <h2 class="card__title"><Icon name="book" />بيانات السنتر</h2>
+    <div class="grid-2">
+      <div class="field">
+        <label for="name">اسم السنتر أو المدرس</label>
+        <input id="name" name="name" type="text" value={center.name} required maxlength="80" />
+      </div>
+      <div class="field">
+        <label for="address">العنوان</label>
+        <input id="address" name="address" type="text" value={center.address} maxlength="200" />
+      </div>
+      <div class="field">
+        <label for="phone">تليفون السنتر</label>
+        <input id="phone" class="ltr" name="phone" type="tel" value={center.phone} maxlength="20" />
+      </div>
+      <div class="field">
+        <label for="whatsapp">واتساب السنتر</label>
+        <input id="whatsapp" class="ltr" name="whatsapp" type="tel" value={center.whatsapp} maxlength="20" />
+        <p class="hint">ولي الأمر بيكلمك عليه من صفحة السنتر عشان يحجز.</p>
+      </div>
+    </div>
+    <div class="field">
+      <label for="map_url">رابط الموقع على خرائط جوجل</label>
+      <input id="map_url" class="ltr" name="map_url" type="url" value={center.map_url} maxlength="300" placeholder="https://maps.app.goo.gl/..." />
+    </div>
+    <div class="field">
+      <label for="about">نبذة عن السنتر</label>
+      <textarea id="about" name="about" rows="3" maxlength="500">{center.about}</textarea>
+      <p class="hint">سطرين بيظهروا فوق صفحة السنتر: المواد، الصفوف، المدرسين.</p>
+    </div>
+    <div><button class="btn btn--primary" type="submit">حفظ البيانات</button></div>
+  </form>
+
+  <section class="card" aria-labelledby="groups-title">
+    <h2 id="groups-title" class="card__title"><Icon name="users" />المجموعات</h2>
+    {
+      groups.map((group) => (
+        <form class="group" method="post">
+          <input type="hidden" name="_action" value="group-update" />
+          <input type="hidden" name="id" value={group.id} />
+          <input name="name" type="text" value={group.name} aria-label="اسم المجموعة" required maxlength="60" />
+          <input name="teacher" type="text" value={group.teacher} aria-label="المدرس" placeholder="المدرس" maxlength="60" />
+          <input name="schedule" type="text" value={group.schedule} aria-label="المواعيد" placeholder="المواعيد" maxlength="80" />
+          <input name="fee" type="number" value={group.fee} min="0" aria-label="المصاريف الشهرية بالجنيه" required />
+          <label class="row small">
+            <input type="checkbox" name="is_active" checked={group.is_active} />
+            شغّالة
+          </label>
+          <button class="btn btn--sm" type="submit">حفظ</button>
+        </form>
+      ))
+    }
+    <form class="group" method="post">
+      <input type="hidden" name="_action" value="group-add" />
+      <input name="name" type="text" placeholder="مجموعة جديدة، مثال: تالتة إعدادي رياضة" aria-label="اسم المجموعة الجديدة" required maxlength="60" />
+      <input name="teacher" type="text" placeholder="المدرس" aria-label="مدرس المجموعة الجديدة" maxlength="60" />
+      <input name="schedule" type="text" placeholder="سبت وثلاثاء 5 مساءً" aria-label="مواعيد المجموعة الجديدة" maxlength="80" />
+      <input name="fee" type="number" placeholder="المصاريف" min="0" aria-label="مصاريف المجموعة الجديدة" required />
+      <span></span>
+      <button class="btn btn--sm btn--primary" type="submit">إضافة</button>
+    </form>
+    <p class="hint">الخانات بالترتيب: اسم المجموعة، المدرس، المواعيد، المصاريف الشهرية بالجنيه. المجموعة اللي مش «شغّالة» مش بتظهر في الحضور ولا في صفحة السنتر، وبياناتها القديمة بتفضل.</p>
+  </section>
+</Center>
+
+<style>
+  /* A group's fields in one line on a wide screen, stacked on a phone. */
+  .group {
+    display: grid;
+    gap: var(--s2);
+    padding-block: var(--s2);
+    border-block-end: 1px solid var(--line);
+  }
+
+  @media (min-width: 56rem) {
+    .group {
+      grid-template-columns: 2fr 1.2fr 1.6fr 6rem auto auto;
+      align-items: center;
+      border-block-end: 0;
+      padding-block: 0;
+    }
+  }
+</style>

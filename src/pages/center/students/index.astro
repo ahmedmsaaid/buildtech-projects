@@ -1,0 +1,126 @@
+---
+/** Every student, by group or by search, and the form that adds a new one. */
+import Icon from '../../../components/Icon.astro';
+import Center from '../../../layouts/Center.astro';
+import { addStudent, enroll, getGroups, getStudents } from '../../../lib/centers';
+import { nowIn } from '../../../lib/time';
+import { egyptianMobile, text } from '../../../lib/validate';
+
+const { center } = Astro.locals;
+const today = nowIn(center.timezone).day;
+const groups = await getGroups(center.id);
+
+const problems: string[] = [];
+let typed = { name: '', phone: '', parentPhone: '', groupId: groups[0]?.id ?? '' };
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  typed = { name: text(form, 'name', 80), phone: text(form, 'phone', 20), parentPhone: text(form, 'parent_phone', 20), groupId: text(form, 'group', 40) };
+  const phone = typed.phone ? egyptianMobile(typed.phone) : '';
+  const parentPhone = typed.parentPhone ? egyptianMobile(typed.parentPhone) : '';
+
+  if (typed.name.length < 3) problems.push('اكتب اسم الطالب.');
+  if (phone === null) problems.push('موبايل الطالب لازم يكون 11 رقم ويبدأ بـ 01.');
+  if (parentPhone === null) problems.push('موبايل ولي الأمر لازم يكون 11 رقم ويبدأ بـ 01.');
+  if (!phone && !parentPhone) problems.push('اكتب رقم موبايل واحد على الأقل: الطالب أو ولي الأمر.');
+
+  if (problems.length === 0 && phone !== null && parentPhone !== null) {
+    const id = await addStudent(center.id, { name: typed.name, phone, parentPhone }, today);
+    if (typed.groupId) await enroll(center.id, id, typed.groupId);
+    return Astro.redirect(`/center/students/${id}?saved`);
+  }
+}
+
+const search = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 60);
+const groupFilter = groups.find((group) => group.id === Astro.url.searchParams.get('group'))?.id ?? '';
+const students = await getStudents(center.id, { search, groupId: groupFilter });
+/** A link to this page that keeps the search. */
+const link = (group: string) => {
+  const params = new URLSearchParams(Object.entries({ q: search, group }).filter(([, value]) => value));
+  return `/center/students${params.size ? `?${params}` : ''}`;
+};
+---
+
+<Center title="الطلاب" subtitle={`${students.length} طالب${search || groupFilter ? ' في النتيجة' : ''}`}>
+  {
+    problems.length > 0 && (
+      <div class="notice notice--error" role="alert">
+        <Icon name="ban" />
+        <ul>{problems.map((problem) => <li>{problem}</li>)}</ul>
+      </div>
+    )
+  }
+
+  <form class="row" method="get" role="search">
+    {groupFilter && <input type="hidden" name="group" value={groupFilter} />}
+    <input class="grow" name="q" type="search" value={search} placeholder="ابحث بالاسم أو الموبايل أو رقم الطالب" aria-label="بحث في الطلاب" />
+    <button class="btn" type="submit">بحث</button>
+    {search && <a class="btn btn--ghost" href={groupFilter ? `/center/students?group=${groupFilter}` : '/center/students'}>الكل</a>}
+  </form>
+
+  <nav class="row" aria-label="تصفية الطلاب بالمجموعة">
+    <a class:list={['btn', 'btn--sm', { 'btn--primary': groupFilter === '' }]} href={link('')}>كل المجموعات</a>
+    {groups.map((group) => <a class:list={['btn', 'btn--sm', { 'btn--primary': groupFilter === group.id }]} href={link(group.id)}>{group.name} ({group.students})</a>)}
+  </nav>
+
+  <div class="board">
+    {
+      students.length === 0 ? (
+        <p class="card muted">{search || groupFilter ? 'مفيش طلاب بالشكل ده.' : 'لسه مفيش طلاب. ضيف أول طالب من الفورم.'}</p>
+      ) : (
+        <div class="card table-wrap">
+          <table class="cards-on-phone">
+            <thead>
+              <tr>
+                <th>الطالب</th>
+                <th>موبايل ولي الأمر</th>
+                <th>موبايل الطالب</th>
+                <th>المجموعات</th>
+              </tr>
+            </thead>
+            <tbody>
+              {students.map((student) => (
+                <tr>
+                  <td>
+                    <a class="person" href={`/center/students/${student.id}`}>
+                      <span class="avatar avatar--sm" aria-hidden="true">{student.number}</span>
+                      {student.name}
+                    </a>
+                  </td>
+                  <td data-label="موبايل ولي الأمر"><span class="ltr">{student.parent_phone || '·'}</span></td>
+                  <td data-label="موبايل الطالب"><span class="ltr">{student.phone || '·'}</span></td>
+                  <td data-label="المجموعات">{student.groups === 0 ? <span class="badge" data-status="cancelled">من غير مجموعة</span> : student.groups}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+
+    <form class="card board__side stack" method="post" aria-labelledby="add-title">
+      <h2 id="add-title" class="card__title"><Icon name="plus" />طالب جديد</h2>
+      <div class="field">
+        <label for="name">اسم الطالب</label>
+        <input id="name" name="name" type="text" value={typed.name} required minlength="3" maxlength="80" />
+      </div>
+      <div class="field">
+        <label for="parent_phone">موبايل ولي الأمر</label>
+        <input id="parent_phone" class="ltr" name="parent_phone" type="tel" value={typed.parentPhone} inputmode="tel" placeholder="01xxxxxxxxx" />
+        <p class="hint">بنبعتله عليه الغياب والمصاريف.</p>
+      </div>
+      <div class="field">
+        <label for="phone">موبايل الطالب (اختياري)</label>
+        <input id="phone" class="ltr" name="phone" type="tel" value={typed.phone} inputmode="tel" placeholder="01xxxxxxxxx" />
+      </div>
+      <div class="field">
+        <label for="group">المجموعة</label>
+        <select id="group" name="group">
+          {groups.map((group) => <option value={group.id} selected={group.id === typed.groupId}>{group.name}</option>)}
+          <option value="" selected={typed.groupId === ''}>من غير مجموعة دلوقتي</option>
+        </select>
+      </div>
+      <button class="btn btn--primary btn--block" type="submit">ضيف الطالب</button>
+    </form>
+  </div>
+</Center>

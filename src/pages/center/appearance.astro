@@ -1,0 +1,24 @@
+---
+/** Appearance of the centre's public page and this dashboard. */
+import AppearanceEditor from '../../components/AppearanceEditor.astro';
+import Icon from '../../components/Icon.astro';
+import Center from '../../layouts/Center.astro';
+import { saveAppearance } from '../../lib/theme';
+
+const { center } = Astro.locals;
+let problem: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  problem = await saveAppearance(center.id, await Astro.request.formData());
+  if (!problem) return Astro.redirect('/center/appearance?saved');
+}
+---
+
+<Center title="المظهر" subtitle="شكل صفحة السنتر واللوحة: الألوان والخط والأشكال">
+  <a slot="actions" class="btn btn--sm btn--soft" href={`/${center.slug}`} target="_blank" rel="noopener"><Icon name="external" />افتح صفحة السنتر</a>
+
+  {Astro.url.searchParams.has('saved') && <p class="notice" role="status"><Icon name="check" />الشكل اتحفظ واتطبّق على صفحة السنتر واللوحة.</p>}
+  {problem && <p class="notice notice--error" role="alert"><Icon name="ban" />{problem}</p>}
+
+  <AppearanceEditor account={center} publicPage="صفحة السنتر" />
+</Center>

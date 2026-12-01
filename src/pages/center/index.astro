@@ -1,0 +1,175 @@
+---
+/**
+ * Taking attendance: pick a group and a day, tick who came, save. The
+ * absent ones can then be reported to their parents on WhatsApp.
+ */
+import Icon from '../../components/Icon.astro';
+import Center from '../../layouts/Center.astro';
+import { getCenterReport, getDues, getGroups, getSheet, markLesson, monthOf } from '../../lib/centers';
+import { formatDay, isDay, nowIn } from '../../lib/time';
+import { text, whatsappNumber } from '../../lib/validate';
+
+const { center } = Astro.locals;
+const today = nowIn(center.timezone).day;
+const groups = await getGroups(center.id);
+
+const requestedDay = Astro.url.searchParams.get('date');
+const day = isDay(requestedDay) && requestedDay <= today ? requestedDay : today;
+const groupId = groups.find((group) => group.id === Astro.url.searchParams.get('group'))?.id ?? groups[0]?.id ?? '';
+const here = `/center?group=${groupId}&date=${day}`;
+
+if (Astro.request.method === 'POST' && groupId) {
+  const form = await Astro.request.formData();
+  if (text(form, '_action', 20) === 'mark') {
+    await markLesson(center.id, groupId, day, new Set(form.getAll('present').map(String)));
+    return Astro.redirect(`${here}&saved`);
+  }
+}
+
+// One after the other: the database connection serves a few queries at a time.
+const sheet = groupId ? await getSheet(center.id, groupId, day) : [];
+const dues = await getDues(center.id, monthOf(today));
+const month = await getCenterReport(center.id, `${monthOf(today)}-01`, today);
+
+const group = groups.find((entry) => entry.id === groupId);
+const isMarked = sheet.some((row) => row.present !== null);
+const absent = sheet.filter((row) => row.present === false);
+const students = groups.reduce((sum, entry) => sum + entry.students, 0);
+const unpaid = dues.filter((due) => due.fee > 0 && due.paid < due.fee).length;
+
+function absenceLink(name: string, phone: string): string {
+  const message = `أهلاً، بنبلّغ حضرتك إن ${name} ما حضرش حصة ${group?.name ?? ''} في ${center.name} يوم ${formatDay(day)}.`;
+  return `https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(message)}`;
+}
+---
+
+<Center title="الحضور" subtitle={formatDay(day)}>
+  <form slot="actions" class="row" method="get">
+    <input type="hidden" name="group" value={groupId} />
+    <label class="sr-only" for="date">يوم الحصة</label>
+    <input id="date" class="auto" name="date" type="date" value={day} max={today} />
+    <button class="btn btn--sm" type="submit">اعرض</button>
+  </form>
+
+  {Astro.url.searchParams.has('saved') && <p class="notice" role="status"><Icon name="check" />الحضور اتسجّل.</p>}
+
+  <div class="stats">
+    <p class="stat"><span class="stat__icon"><Icon name="users" /></span><span><strong>{students}</strong><span>طالب في المجموعات</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone="ok"><Icon name="check" /></span><span><strong>{month.totals.lessons}</strong><span>حصة الشهر ده</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone="warn"><Icon name="hourglass" /></span><span><strong>{unpaid}</strong><span>مصاريف ما اتدفعتش</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="wallet" /></span><span><strong>{month.totals.collected}</strong><span>محصّل الشهر ده (ج)</span></span></p>
+  </div>
+
+  {
+    groups.length === 0 ? (
+      <p class="card muted">لسه مفيش مجموعات. ضيف أول مجموعة من <a href="/center/settings">الإعدادات</a>.</p>
+    ) : (
+      <>
+        <nav class="row" aria-label="المجموعات">
+          {groups.map((entry) => (
+            <a class:list={['btn', 'btn--sm', { 'btn--primary': entry.id === groupId }]} href={`/center?group=${entry.id}&date=${day}`}>
+              {entry.name} ({entry.students})
+            </a>
+          ))}
+        </nav>
+
+        <div class="board">
+          <form class="card stack" method="post" action={here} aria-labelledby="sheet-title">
+            <input type="hidden" name="_action" value="mark" />
+            <div class="card__head">
+              <h2 id="sheet-title" class="card__title"><Icon name="check" />{group?.name}</h2>
+              <span class="muted small">{[group?.teacher, group?.schedule].filter(Boolean).join(' · ')}</span>
+            </div>
+            {
+              sheet.length === 0 ? (
+                <p class="muted">المجموعة دي لسه مفيهاش طلاب. ضيفهم من <a href="/center/students">الطلاب</a>.</p>
+              ) : (
+                <>
+                  <ul class="sheet">
+                    {sheet.map((row) => (
+                      <li>
+                        <label>
+                          {/* Before a lesson is marked everyone starts ticked: most students come, so the desk only unticks the absent. */}
+                          <input type="checkbox" name="present" value={row.student_id} checked={row.present !== false} />
+                          <span class="avatar avatar--sm" aria-hidden="true">{row.number}</span>
+                          <span class="grow">{row.name}</span>
+                        </label>
+                        {row.present === false && <span class="badge" data-status="no_show">غايب</span>}
+                        {row.present === true && <span class="badge" data-status="done">حاضر</span>}
+                      </li>
+                    ))}
+                  </ul>
+                  <button class="btn btn--primary btn--block" type="submit">{isMarked ? 'عدّل الحضور' : 'سجّل الحضور'}</button>
+                  <p class="hint">شيل العلامة من على الغايب ودوس الزرار. تقدر تعدّل بعدين لو حد اتأخر.</p>
+                </>
+              )
+            }
+          </form>
+
+          <section class="card board__side" aria-labelledby="absent-title">
+            <div class="card__head">
+              <h2 id="absent-title" class="card__title"><Icon name="ban" />الغياب</h2>
+              <span class="badge" data-status={absent.length > 0 ? 'no_show' : 'done'}>{absent.length}</span>
+            </div>
+            {
+              !isMarked ? (
+                <p class="muted small">سجّل الحضور الأول، والغايبين هيظهروا هنا عشان تبلّغ أولياء أمورهم.</p>
+              ) : absent.length === 0 ? (
+                <p class="muted small">مفيش غياب في الحصة دي.</p>
+              ) : (
+                <ul class="queue">
+                  {absent.map((row) => (
+                    <li>
+                      <span class="grow">
+                        <a href={`/center/students/${row.student_id}`}>{row.name}</a>
+                      </span>
+                      {row.parent_phone && (
+                        <a class="btn btn--sm btn--soft" href={absenceLink(row.name, row.parent_phone)} target="_blank" rel="noopener"><Icon name="chat" />بلّغ ولي الأمر</a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )
+            }
+          </section>
+        </div>
+      </>
+    )
+  }
+</Center>
+
+<style>
+  .sheet {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .sheet li {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    border-block-end: 1px solid var(--line);
+  }
+
+  .sheet li:last-child {
+    border-block-end: 0;
+  }
+
+  /* The whole row is the tap target, not just the small box. */
+  .sheet label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--s3);
+    min-height: var(--tap);
+    padding-block: var(--s2);
+    cursor: pointer;
+  }
+
+  .sheet input {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+</style>

@@ -19,5 +19,7 @@ declare namespace App {
     restaurant: import('./lib/restaurants').Restaurant;
     /** On the gym dashboard (/gym). */
     gym: import('./lib/gyms').Gym;
+    /** On the tutoring centre dashboard (/center). */
+    center: import('./lib/centers').Center;
   }
 }

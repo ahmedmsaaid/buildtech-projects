@@ -1,0 +1,179 @@
+---
+/**
+ * A centre's public page: what it teaches, its groups with their times and
+ * fees, and a way for a parent to see their child's attendance and fees.
+ */
+import Icon from '../../../../components/Icon.astro';
+import Base from '../../../../layouts/Base.astro';
+import { formatMonth, getCenterBySlug, getChildren, getDues, getGroups, getStudentAttendance, monthOf } from '../../../../lib/centers';
+import { bookingLimiter } from '../../../../lib/rate-limit';
+import { themeOf } from '../../../../lib/theme';
+import { addDays, formatShortDay, nowIn } from '../../../../lib/time';
+import { egyptianMobile, whatsappNumber } from '../../../../lib/validate';
+
+const center = await getCenterBySlug(Astro.params.slug ?? '');
+if (!center) return new Response(null, { status: 404 });
+
+const isSuspended = center.status === 'suspended';
+const today = nowIn(center.timezone).day;
+const month = monthOf(today);
+const groups = isSuspended ? [] : await getGroups(center.id);
+const whatsapp = egyptianMobile(center.whatsapp);
+const joinLink = (groupName: string) =>
+  whatsapp ? `https://wa.me/${whatsappNumber(whatsapp)}?text=${encodeURIComponent(`أهلاً، عايز أحجز في ${center.name} (${groupName}).`)}` : null;
+
+// A parent looks their children up with the mobile the centre has on file.
+// Only first names come back, so a stranger's number reveals very little.
+const asked = Astro.url.searchParams.get('phone');
+const mobile = asked ? egyptianMobile(asked) : null;
+const isLimited = asked !== null && bookingLimiter.isLimited(Astro.clientAddress);
+const students = mobile && !isLimited && !isSuspended ? await getChildren(center.id, mobile) : [];
+const children = [];
+for (const student of students) {
+  // One after the other: the database connection serves a few queries at a time.
+  const dues = await getDues(center.id, month, student.id);
+  // The last thirty days, not the calendar month: on the 2nd of a month a parent still wants to see last week.
+  const marks = await getStudentAttendance(center.id, student.id, addDays(today, -29));
+  children.push({ student, dues, marks });
+}
+---
+
+<Base
+  title={center.name}
+  description={center.about || `${center.name}: المجموعات ومواعيدها ومصاريفها، وتابع حضور ابنك ومصاريفه.`}
+  theme={themeOf(center)}
+  isDemo={center.demo_expires_at !== null}
+>
+  <main class="shell">
+    <header class="hero">
+      <div class="hero__id">
+        <span class="avatar" aria-hidden="true">{center.name.trim().charAt(0)}</span>
+        <div>
+          <h1>{center.name}</h1>
+          {groups.length > 0 && <p>{groups.length} مجموعة</p>}
+        </div>
+      </div>
+      <div class="hero__meta">
+        {center.address && (
+          center.map_url ? (
+            <a class="chip" href={center.map_url} target="_blank" rel="noopener"><Icon name="pin" />{center.address}</a>
+          ) : (
+            <span class="chip"><Icon name="pin" />{center.address}</span>
+          )
+        )}
+        {center.phone && <a class="chip ltr" href={`tel:${center.phone}`}><Icon name="phone" />{center.phone}</a>}
+      </div>
+    </header>
+
+    {center.about && <p class="card">{center.about}</p>}
+
+    {
+      isSuspended ? (
+        <p class="card">الصفحة مش متاحة دلوقتي. كلّم السنتر على التليفون.</p>
+      ) : (
+        <>
+          <section class="card" aria-labelledby="groups-title">
+            <h2 id="groups-title" class="card__title"><Icon name="book" />المجموعات</h2>
+            {
+              groups.length === 0 ? (
+                <p class="muted">كلّم السنتر عشان تعرف المجموعات المتاحة.</p>
+              ) : (
+                <ul class="groups">
+                  {groups.map((group) => (
+                    <li>
+                      <span class="grow">
+                        <strong>{group.name}</strong>
+                        <span class="block muted small">{[group.teacher, group.schedule].filter(Boolean).join(' · ')}</span>
+                      </span>
+                      {group.fee > 0 && <strong class="groups__fee">{group.fee} ج <small>في الشهر</small></strong>}
+                      {joinLink(group.name) && <a class="btn btn--sm btn--primary" href={joinLink(group.name)} target="_blank" rel="noopener">احجز</a>}
+                    </li>
+                  ))}
+                </ul>
+              )
+            }
+            {whatsapp && <p class="hint">زرار "احجز" بيفتح واتساب السنتر برسالة جاهزة.</p>}
+          </section>
+
+          <section class="card" aria-labelledby="mine-title">
+            <h2 id="mine-title" class="card__title"><Icon name="users" />تابع ابنك</h2>
+            <form class="row" method="get" action="#mine-title">
+              <label class="sr-only" for="phone">رقم الموبايل المسجّل في السنتر</label>
+              <input id="phone" class="grow ltr" name="phone" type="tel" value={asked ?? ''} inputmode="tel" placeholder="رقم موبايل ولي الأمر" required />
+              <button class="btn btn--primary" type="submit">اعرض</button>
+            </form>
+            {isLimited && <p class="notice notice--error" role="alert" data-stay><Icon name="ban" />محاولات كتير. جرّب تاني بعد شوية.</p>}
+            {asked !== null && !isLimited && !mobile && <p class="notice notice--error" role="alert" data-stay><Icon name="ban" />رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.</p>}
+            {mobile && !isLimited && children.length === 0 && <p class="notice notice--error" role="status" data-stay><Icon name="ban" />الرقم ده مش مسجّل عندنا. اسأل في السنتر.</p>}
+
+            {
+              children.map(({ student, dues, marks }) => {
+                const present = marks.filter((mark) => mark.present).length;
+                const owed = dues.reduce((sum, due) => sum + Math.max(0, due.fee - due.paid), 0);
+                const missed = marks.filter((mark) => !mark.present);
+                return (
+                  <div class="child">
+                    <h3>{student.name.split(' ')[0]} · رقم {student.number}</h3>
+                    <dl class="facts">
+                      <dt>المجموعات</dt>
+                      <dd>{dues.length === 0 ? 'مش في مجموعة دلوقتي' : dues.map((due) => due.group_name).join('، ')}</dd>
+                      <dt>حضور آخر 30 يوم</dt>
+                      <dd>
+                        {marks.length === 0 ? 'لسه مفيش حصص اتسجّلت' : `حضر ${present} من ${marks.length}`}
+                        {missed.length > 0 && ` · غاب: ${missed.map((mark) => formatShortDay(mark.day)).join('، ')}`}
+                      </dd>
+                      <dt>مصاريف {formatMonth(month).split(' ')[0]}</dt>
+                      <dd>{dues.every((due) => due.fee === 0) ? 'مش محددة' : owed === 0 ? 'مدفوعة' : `باقي ${owed} ج`}</dd>
+                    </dl>
+                  </div>
+                );
+              })
+            }
+          </section>
+        </>
+      )
+    }
+
+    <p class="foot">نظام السناتر من BuildTech</p>
+  </main>
+</Base>
+
+<style>
+  .groups {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .groups li {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding-block: var(--s3);
+    border-block-end: 1px solid var(--line);
+  }
+
+  .groups li:last-child {
+    border-block-end: 0;
+  }
+
+  .groups__fee {
+    white-space: nowrap;
+  }
+
+  .groups__fee small {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .child {
+    padding-block-start: var(--s4);
+    border-block-start: 1px solid var(--line);
+  }
+
+  .child h3 {
+    margin: 0 0 var(--s2);
+    font-size: 1.05rem;
+  }
+</style>

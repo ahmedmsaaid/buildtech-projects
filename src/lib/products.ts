@@ -9,6 +9,7 @@
  * share its pages and tables and differ in their words (words.ts) and in what
  * a new customer starts with. A gym is a system of its own.
  */
+import { getCenterById, getCenterUsage, setUpCenter } from './centers';
 import { getClinicById, getClinicUsage, setUpClinic } from './clinics';
 import { getGymById, getGymUsage, setUpGym } from './gyms';
 import { getRestaurantById, getRestaurantUsage, setUpRestaurant } from './restaurants';
@@ -19,11 +20,11 @@ export interface Product {
   customer: string;
   customers: string;
   /** Icon name from components/Icon.astro. */
-  icon: 'pulse' | 'building' | 'scissors' | 'cup' | 'dumbbell';
+  icon: 'pulse' | 'building' | 'scissors' | 'cup' | 'dumbbell' | 'book';
   /** Where a customer's staff work. Everyone signs in at /login and is sent here. */
   dashboardPath: string;
   /** Which public pages show this product's customers: the folder under pages/site. */
-  pages: 'clinic' | 'restaurant' | 'gym';
+  pages: 'clinic' | 'restaurant' | 'gym' | 'center';
   /** What the customer's public page is called, for buttons that open it. */
   publicPage: string;
   /** Puts what this product's dashboard pages need on the request (see env.d.ts). */
@@ -149,6 +150,31 @@ products.gym = {
     { name: 'gym_members', where: 'gym_id = $1' },
     { name: 'gym_memberships', where: 'gym_id = $1' },
     { name: 'gym_visits', where: 'gym_id = $1' },
+  ],
+};
+
+products.center = {
+  key: 'center',
+  customer: 'سنتر تعليمي',
+  customers: 'السناتر والمدرسين',
+  icon: 'book',
+  dashboardPath: '/center',
+  pages: 'center',
+  publicPage: 'صفحة السنتر',
+  load: async (locals, accountId) => {
+    const center = await getCenterById(accountId);
+    if (center) locals.center = center;
+  },
+  setupFields: [],
+  setUp: (accountId, _answers, contactPhone) => setUpCenter(accountId, contactPhone),
+  usage: getCenterUsage,
+  tables: [
+    { name: 'centers', where: 'id = $1' },
+    { name: 'center_groups', where: 'center_id = $1' },
+    { name: 'center_students', where: 'center_id = $1' },
+    { name: 'center_enrollments', where: 'center_id = $1' },
+    { name: 'center_attendance', where: 'center_id = $1' },
+    { name: 'center_payments', where: 'center_id = $1' },
   ],
 };
 

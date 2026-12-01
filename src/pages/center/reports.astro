@@ -1,0 +1,82 @@
+---
+/** How the centre is doing over a period: fees collected, new students, lessons held and how well they were attended. */
+import Icon from '../../components/Icon.astro';
+import Center from '../../layouts/Center.astro';
+import { getCenterReport } from '../../lib/centers';
+import { addDays, formatDay, formatShortDay, nowIn } from '../../lib/time';
+
+const { center } = Astro.locals;
+const today = nowIn(center.timezone).day;
+
+const ranges = [7, 30, 90];
+const requested = Number(Astro.url.searchParams.get('days'));
+const span = ranges.includes(requested) ? requested : 30;
+const fromDay = addDays(today, -(span - 1));
+
+const report = await getCenterReport(center.id, fromDay, today);
+// The chart always shows the last 14 days, including days with no lessons.
+const recent = span >= 14 ? report : await getCenterReport(center.id, addDays(today, -13), today);
+const chartDays = Array.from({ length: 14 }, (_, offset) => addDays(today, offset - 13)).map((day) => ({
+  day,
+  present: recent.perDay.find((entry) => entry.day === day)?.present ?? 0,
+}));
+const tallest = Math.max(1, ...chartDays.map((entry) => entry.present));
+const { totals } = report;
+const rate = (present: number, marked: number) => (marked === 0 ? 0 : Math.round((present / marked) * 100));
+---
+
+<Center title="التقارير" subtitle={`من ${formatDay(fromDay)} لحد النهارده`}>
+  <Fragment slot="actions">
+    {
+      ranges.map((days) => (
+        <a class:list={['btn', 'btn--sm', { 'btn--primary': days === span }]} href={`/center/reports?days=${days}`}>
+          آخر {days} يوم
+        </a>
+      ))
+    }
+  </Fragment>
+
+  <div class="stats">
+    <p class="stat"><span class="stat__icon"><Icon name="wallet" /></span><span><strong>{totals.collected}</strong><span>المحصّل (ج)</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="book" /></span><span><strong>{totals.lessons}</strong><span>حصة</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone="ok"><Icon name="check" /></span><span><strong>{rate(totals.present, totals.marked)}%</strong><span>نسبة الحضور</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="users" /></span><span><strong>{totals.joined}</strong><span>طالب جديد</span></span></p>
+  </div>
+
+  <section class="card" aria-labelledby="chart-title">
+    <h2 id="chart-title" class="card__title"><Icon name="chart" />الحضور في آخر 14 يوم</h2>
+    <div class="bars" role="img" aria-label={`عدد الحاضرين كل يوم في آخر 14 يوم، أعلى يوم فيه ${tallest} طالب`}>
+      {
+        chartDays.map((entry) => (
+          <div class="bars__col">
+            <span class="bars__value">{entry.present || ''}</span>
+            <span class="bars__bar" data-empty={entry.present === 0 ? '' : undefined} style={`height: ${(entry.present / tallest) * 100}%`} />
+            <span class="bars__label">{formatShortDay(entry.day).split(' ')[0]}</span>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="groups-title">
+    <h2 id="groups-title" class="card__title"><Icon name="book" />حضور كل مجموعة</h2>
+    {
+      report.perGroup.length === 0 ? (
+        <p class="muted">مفيش حصص اتسجّل حضورها في الفترة دي.</p>
+      ) : (
+        <ul class="split">
+          {report.perGroup.map((group) => (
+            <li class="stack stack--tight">
+              <div class="row row--spread">
+                <strong>{group.group_name}</strong>
+                <span class="muted small">{rate(group.present, group.marked)}% · {group.present} حضور من {group.marked}</span>
+              </div>
+              <div class="meter"><span style={`width: ${rate(group.present, group.marked)}%`} /></div>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+    <p class="hint">نسبة الحضور محسوبة من الحصص اللي اتسجّل حضورها بس.</p>
+  </section>
+</Center>

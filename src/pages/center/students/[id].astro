@@ -1,0 +1,245 @@
+---
+/** One student: their groups, this month's fees, what they attended and missed, and what the family has paid. */
+import Icon from '../../../components/Icon.astro';
+import Center from '../../../layouts/Center.astro';
+import {
+  enroll,
+  formatMonth,
+  getDues,
+  getGroups,
+  getStudent,
+  getStudentAttendance,
+  getStudentPayments,
+  monthOf,
+  recordFee,
+  unenroll,
+  updateStudent,
+} from '../../../lib/centers';
+import { addDays, formatDay, formatShortDay, nowIn } from '../../../lib/time';
+import { egyptianMobile, text, whatsappNumber, wholeNumber } from '../../../lib/validate';
+
+const { center } = Astro.locals;
+const today = nowIn(center.timezone).day;
+const month = monthOf(today);
+let student = await getStudent(center.id, Astro.params.id ?? '');
+if (!student) return Astro.redirect('/center/students');
+
+const here = `/center/students/${student.id}`;
+const problems: string[] = [];
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = text(form, '_action', 20);
+
+  if (action === 'enroll' && !(await enroll(center.id, student.id, text(form, 'group', 40)))) problems.push('اختار مجموعة من القايمة.');
+  if (action === 'unenroll') await unenroll(center.id, student.id, text(form, 'group', 40));
+
+  if (action === 'pay') {
+    const amount = wholeNumber(form, 'amount', 1, 1_000_000);
+    if (amount === null) problems.push('المبلغ لازم يكون رقم أكبر من صفر.');
+    else if (!(await recordFee(center.id, { studentId: student.id, groupId: text(form, 'group', 40), month: text(form, 'month', 7), amount }, today))) {
+      problems.push('الدفعة ما اتسجّلتش. جرّب تاني.');
+    }
+  }
+
+  if (action === 'details') {
+    const name = text(form, 'name', 80);
+    const phoneText = text(form, 'phone', 20);
+    const parentText = text(form, 'parent_phone', 20);
+    const phone = phoneText ? egyptianMobile(phoneText) : '';
+    const parentPhone = parentText ? egyptianMobile(parentText) : '';
+    if (name.length < 3) problems.push('اكتب اسم الطالب.');
+    if (phone === null || parentPhone === null) problems.push('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.');
+    if (problems.length === 0 && phone !== null && parentPhone !== null) await updateStudent(center.id, student.id, { name, phone, parentPhone, note: text(form, 'note', 1000) });
+  }
+
+  if (problems.length === 0) return Astro.redirect(`${here}?saved`);
+  student = (await getStudent(center.id, student.id)) ?? student;
+}
+
+// One after the other: the database connection serves a few queries at a time.
+const groups = await getGroups(center.id);
+const dues = await getDues(center.id, month, student.id);
+const marks = await getStudentAttendance(center.id, student.id, addDays(today, -59));
+const payments = await getStudentPayments(center.id, student.id);
+
+const joinable = groups.filter((group) => !dues.some((due) => due.group_id === group.id));
+const attended = marks.filter((mark) => mark.present).length;
+const owed = dues.reduce((sum, due) => sum + Math.max(0, due.fee - due.paid), 0);
+const contact = student.parent_phone || student.phone;
+const feeLink = contact
+  ? `https://wa.me/${whatsappNumber(contact)}?text=${encodeURIComponent(`أهلاً، بنفكّر حضرتك بمصاريف ${student.name} في ${center.name} عن شهر ${formatMonth(month)}: ${owed} ج.`)}`
+  : null;
+---
+
+<Center title={student.name} subtitle={`طالب رقم ${student.number} · مسجّل من ${formatDay(student.joined_on)}`}>
+  <a slot="actions" class="btn btn--sm btn--ghost" href="/center/students">كل الطلاب</a>
+
+  {Astro.url.searchParams.has('saved') && <p class="notice" role="status"><Icon name="check" />اتحفظ.</p>}
+  {
+    problems.length > 0 && (
+      <div class="notice notice--error" role="alert">
+        <Icon name="ban" />
+        <ul>{problems.map((problem) => <li>{problem}</li>)}</ul>
+      </div>
+    )
+  }
+
+  <div class="stats">
+    <p class="stat"><span class="stat__icon"><Icon name="book" /></span><span><strong>{dues.length}</strong><span>مجموعة</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone="ok"><Icon name="check" /></span><span><strong>{attended}</strong><span>حضور في 60 يوم</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone="bad"><Icon name="ban" /></span><span><strong>{marks.length - attended}</strong><span>غياب في 60 يوم</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone={owed > 0 ? 'warn' : 'ok'}><Icon name="wallet" /></span><span><strong>{owed}</strong><span>باقي عليه الشهر ده (ج)</span></span></p>
+  </div>
+
+  <div class="board">
+    <div class="stack">
+      <section class="card" aria-labelledby="fees-title">
+        <div class="card__head">
+          <h2 id="fees-title" class="card__title"><Icon name="wallet" />مصاريف {formatMonth(month)}</h2>
+          {owed > 0 && feeLink && <a class="btn btn--sm btn--soft" href={feeLink} target="_blank" rel="noopener"><Icon name="chat" />فكّر ولي الأمر</a>}
+        </div>
+        {
+          dues.length === 0 ? (
+            <p class="muted">الطالب مش في أي مجموعة. ضيفه لمجموعة من الجنب.</p>
+          ) : (
+            <ul class="queue">
+              {dues.map((due) => {
+                const left = Math.max(0, due.fee - due.paid);
+                return (
+                  <li>
+                    <span class="grow">
+                      <strong>{due.group_name}</strong>
+                      <span class="block muted small">{due.fee > 0 ? `${due.fee} ج في الشهر · اتدفع ${due.paid} ج` : 'من غير مصاريف محددة'}</span>
+                    </span>
+                    {due.fee > 0 && <span class="badge" data-status={left === 0 ? 'done' : 'arrived'}>{left === 0 ? 'مدفوع' : `باقي ${left}`}</span>}
+                    {left > 0 && (
+                      <form class="row" method="post">
+                        <input type="hidden" name="_action" value="pay" />
+                        <input type="hidden" name="group" value={due.group_id} />
+                        <input type="hidden" name="month" value={month} />
+                        <input class="auto" name="amount" type="number" value={left} min="1" aria-label={`المبلغ المدفوع عن ${due.group_name}`} required />
+                        <button class="btn btn--sm btn--primary" type="submit">سجّل الدفع</button>
+                      </form>
+                    )}
+                    <form method="post">
+                      <input type="hidden" name="_action" value="unenroll" />
+                      <input type="hidden" name="group" value={due.group_id} />
+                      <button class="btn btn--sm btn--ghost" type="submit" aria-label={`شيله من ${due.group_name}`}>شيله</button>
+                    </form>
+                  </li>
+                );
+              })}
+            </ul>
+          )
+        }
+      </section>
+
+      <section class="card" aria-labelledby="marks-title">
+        <div class="card__head">
+          <h2 id="marks-title" class="card__title"><Icon name="check" />الحضور والغياب</h2>
+          <span class="muted small">آخر 60 يوم</span>
+        </div>
+        {
+          marks.length === 0 ? (
+            <p class="muted">لسه ما اتسجّلش له حضور.</p>
+          ) : (
+            <div class="table-wrap">
+              <table class="cards-on-phone">
+                <thead>
+                  <tr>
+                    <th>اليوم</th>
+                    <th>المجموعة</th>
+                    <th>الحالة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {marks.map((mark) => (
+                    <tr>
+                      <td>{formatShortDay(mark.day)}</td>
+                      <td data-label="المجموعة">{mark.group_name}</td>
+                      <td data-label="الحالة"><span class="badge" data-status={mark.present ? 'done' : 'no_show'}>{mark.present ? 'حاضر' : 'غايب'}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        }
+      </section>
+
+      <section class="card" aria-labelledby="paid-title">
+        <h2 id="paid-title" class="card__title"><Icon name="chart" />الدفعات</h2>
+        {
+          payments.length === 0 ? (
+            <p class="muted">لسه مفيش دفعات مسجّلة.</p>
+          ) : (
+            <div class="table-wrap">
+              <table class="cards-on-phone">
+                <thead>
+                  <tr>
+                    <th>التاريخ</th>
+                    <th>عن شهر</th>
+                    <th>المجموعة</th>
+                    <th>المبلغ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payments.map((payment) => (
+                    <tr>
+                      <td>{formatShortDay(payment.paid_on)}</td>
+                      <td data-label="عن شهر">{formatMonth(payment.month)}</td>
+                      <td data-label="المجموعة">{payment.group_name}</td>
+                      <td data-label="المبلغ">{payment.amount} ج</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        }
+      </section>
+    </div>
+
+    <div class="board__side stack">
+      {
+        joinable.length > 0 && (
+          <form class="card stack" method="post">
+            <input type="hidden" name="_action" value="enroll" />
+            <h2 class="card__title"><Icon name="plus" />ضيفه لمجموعة</h2>
+            <div class="field">
+              <label for="group">المجموعة</label>
+              <select id="group" name="group" required>
+                {joinable.map((group) => <option value={group.id}>{group.name}{group.fee > 0 && ` · ${group.fee} ج`}</option>)}
+              </select>
+            </div>
+            <button class="btn btn--primary btn--block" type="submit">ضيفه</button>
+          </form>
+        )
+      }
+
+      <form class="card stack" method="post">
+        <input type="hidden" name="_action" value="details" />
+        <h2 class="card__title"><Icon name="note" />بيانات الطالب</h2>
+        <div class="field">
+          <label for="name">الاسم</label>
+          <input id="name" name="name" type="text" value={student.name} required minlength="3" maxlength="80" />
+        </div>
+        <div class="field">
+          <label for="parent_phone">موبايل ولي الأمر</label>
+          <input id="parent_phone" class="ltr" name="parent_phone" type="tel" value={student.parent_phone} inputmode="tel" />
+        </div>
+        <div class="field">
+          <label for="phone">موبايل الطالب</label>
+          <input id="phone" class="ltr" name="phone" type="tel" value={student.phone} inputmode="tel" />
+        </div>
+        <div class="field">
+          <label for="note">ملاحظات</label>
+          <textarea id="note" name="note" rows="3" maxlength="1000" placeholder="مستواه، ظروف خاصة، خصم متفق عليه...">{student.note}</textarea>
+          <p class="hint">للسنتر بس.</p>
+        </div>
+        <button class="btn btn--block" type="submit">حفظ</button>
+      </form>
+    </div>
+  </div>
+</Center>

@@ -1,0 +1,23 @@
+---
+/** The tutoring centre dashboard: the shared shell with the centre's own sections. */
+import Dashboard, { type DashboardLink } from './Dashboard.astro';
+
+interface Props {
+  title: string;
+  subtitle?: string;
+}
+
+const links: DashboardLink[] = [
+  { href: '/center', label: 'الحضور', icon: 'check' },
+  { href: '/center/students', label: 'الطلاب', icon: 'users' },
+  { href: '/center/fees', label: 'المصاريف', icon: 'wallet' },
+  { href: '/center/reports', label: 'التقارير', icon: 'chart' },
+  { href: '/center/appearance', label: 'المظهر', icon: 'palette' },
+  { href: '/center/settings', label: 'الإعدادات', icon: 'settings' },
+];
+---
+
+<Dashboard {...Astro.props} links={links}>
+  <slot name="actions" slot="actions" />
+  <slot />
+</Dashboard>

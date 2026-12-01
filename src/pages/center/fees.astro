@@ -1,0 +1,112 @@
+---
+/** A month's fees: who has paid, who has not, taking a payment, and reminding the parents who are late. */
+import Icon from '../../components/Icon.astro';
+import Center from '../../layouts/Center.astro';
+import { formatMonth, getDues, monthOf, recordFee } from '../../lib/centers';
+import { nowIn } from '../../lib/time';
+import { text, whatsappNumber, wholeNumber } from '../../lib/validate';
+
+const { center } = Astro.locals;
+const today = nowIn(center.timezone).day;
+const thisMonth = monthOf(today);
+// The last three months are on offer: this one, and two back for late payers.
+const months = [0, 1, 2].map((back) => {
+  const date = new Date(Date.UTC(Number(thisMonth.slice(0, 4)), Number(thisMonth.slice(5, 7)) - 1 - back, 1));
+  return date.toISOString().slice(0, 7);
+});
+const month = months.find((entry) => entry === Astro.url.searchParams.get('month')) ?? thisMonth;
+const view = Astro.url.searchParams.get('view') === 'paid' ? 'paid' : 'unpaid';
+const here = `/center/fees?month=${month}&view=${view}`;
+let problem: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const amount = wholeNumber(form, 'amount', 1, 1_000_000);
+  if (amount === null) problem = 'المبلغ لازم يكون رقم أكبر من صفر.';
+  else if (!(await recordFee(center.id, { studentId: text(form, 'student', 40), groupId: text(form, 'group', 40), month, amount }, today))) problem = 'الدفعة ما اتسجّلتش. جرّب تاني.';
+  else return Astro.redirect(`${here}&saved`);
+}
+
+const dues = (await getDues(center.id, month)).filter((due) => due.fee > 0);
+const unpaid = dues.filter((due) => due.paid < due.fee);
+const paid = dues.filter((due) => due.paid >= due.fee);
+const shown = view === 'paid' ? paid : unpaid;
+const expected = dues.reduce((sum, due) => sum + due.fee, 0);
+const collected = dues.reduce((sum, due) => sum + Math.min(due.paid, due.fee), 0);
+
+function remindLink(due: (typeof dues)[number]): string {
+  const message = `أهلاً، بنفكّر حضرتك بمصاريف ${due.student_name} في ${center.name} (${due.group_name}) عن شهر ${formatMonth(month)}: ${due.fee - due.paid} ج.`;
+  return `https://wa.me/${whatsappNumber(due.parent_phone)}?text=${encodeURIComponent(message)}`;
+}
+---
+
+<Center title="المصاريف" subtitle={formatMonth(month)}>
+  <Fragment slot="actions">
+    {months.map((entry) => <a class:list={['btn', 'btn--sm', { 'btn--primary': entry === month }]} href={`/center/fees?month=${entry}&view=${view}`}>{formatMonth(entry).split(' ')[0]}</a>)}
+  </Fragment>
+
+  {Astro.url.searchParams.has('saved') && <p class="notice" role="status"><Icon name="check" />الدفعة اتسجّلت.</p>}
+  {problem && <p class="notice notice--error" role="alert"><Icon name="ban" />{problem}</p>}
+
+  <div class="stats">
+    <p class="stat"><span class="stat__icon"><Icon name="wallet" /></span><span><strong>{collected}</strong><span>اتحصّل (ج)</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone="warn"><Icon name="hourglass" /></span><span><strong>{expected - collected}</strong><span>لسه ما اتحصّلش (ج)</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone="ok"><Icon name="check" /></span><span><strong>{paid.length}</strong><span>دفعوا</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone="bad"><Icon name="ban" /></span><span><strong>{unpaid.length}</strong><span>ما دفعوش</span></span></p>
+  </div>
+
+  <nav class="row" aria-label="اللي دفع واللي ما دفعش">
+    <a class:list={['btn', 'btn--sm', { 'btn--primary': view === 'unpaid' }]} href={`/center/fees?month=${month}&view=unpaid`}>ما دفعوش ({unpaid.length})</a>
+    <a class:list={['btn', 'btn--sm', { 'btn--primary': view === 'paid' }]} href={`/center/fees?month=${month}&view=paid`}>دفعوا ({paid.length})</a>
+  </nav>
+
+  {
+    dues.length === 0 ? (
+      <p class="card muted">مفيش مصاريف للشهر ده. حدّد مصاريف كل مجموعة من <a href="/center/settings">الإعدادات</a> وضيف الطلاب للمجموعات.</p>
+    ) : shown.length === 0 ? (
+      <p class="card muted">{view === 'unpaid' ? 'كل الطلاب دفعوا مصاريف الشهر ده.' : 'لسه محدش دفع مصاريف الشهر ده.'}</p>
+    ) : (
+      <div class="card table-wrap">
+        <table class="cards-on-phone">
+          <thead>
+            <tr>
+              <th>الطالب</th>
+              <th>المجموعة</th>
+              <th>المصاريف</th>
+              <th>{view === 'paid' ? 'المدفوع' : 'الباقي'}</th>
+              {view === 'unpaid' && <th>سجّل الدفع</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((due) => (
+              <tr>
+                <td>
+                  <a class="person" href={`/center/students/${due.student_id}`}>
+                    <span class="avatar avatar--sm" aria-hidden="true">{due.number}</span>
+                    {due.student_name}
+                  </a>
+                </td>
+                <td data-label="المجموعة">{due.group_name}</td>
+                <td data-label="المصاريف">{due.fee} ج</td>
+                <td data-label={view === 'paid' ? 'المدفوع' : 'الباقي'}>{view === 'paid' ? due.paid : due.fee - due.paid} ج</td>
+                {view === 'unpaid' && (
+                  <td data-label="سجّل الدفع">
+                    <div class="row">
+                      <form class="row" method="post" action={here}>
+                        <input type="hidden" name="student" value={due.student_id} />
+                        <input type="hidden" name="group" value={due.group_id} />
+                        <input class="auto" name="amount" type="number" value={due.fee - due.paid} min="1" aria-label={`المبلغ المدفوع من ${due.student_name}`} required />
+                        <button class="btn btn--sm btn--primary" type="submit">دفع</button>
+                      </form>
+                      {due.parent_phone && <a class="btn btn--sm btn--soft" href={remindLink(due)} target="_blank" rel="noopener"><Icon name="chat" />فكّره</a>}
+                    </div>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+</Center>
