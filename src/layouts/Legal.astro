@@ -1,0 +1,136 @@
+---
+/**
+ * The shell of the platform's own text pages (terms, privacy): BuildTech's
+ * dark look, a column narrow enough to read, and the way back to the site.
+ */
+import Base from './Base.astro';
+import { CONTACT_EMAIL, whatsappLink } from '../lib/contact';
+
+interface Props {
+  title: string;
+  description: string;
+  /** The day the text last changed, as 'YYYY-MM-DD'. */
+  updated: string;
+}
+
+const { title, description, updated } = Astro.props;
+---
+
+<Base title={`${title} · BuildTech`} description={description} accent="#19c37d">
+  <div class="legal">
+    <header class="legal__bar">
+      <a class="legal__brand" href="/" aria-label="BuildTech">
+        <svg viewBox="0 0 64 64" width="32" height="32" aria-hidden="true">
+          <path d="M32 17v-6" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"></path>
+          <circle cx="32" cy="8.5" r="4" fill="#19c37d"></circle>
+          <path fill-rule="evenodd" fill="#fff" d="M21 17h22a13 13 0 0 1 13 13v16a13 13 0 0 1-13 13H21a13 13 0 0 1-13-13V30a13 13 0 0 1 13-13zM21 24h22a7 7 0 0 1 7 7v13a7 7 0 0 1-7 7H21a7 7 0 0 1-7-7V31a7 7 0 0 1 7-7z"></path>
+          <path d="M21 31l7 6.5-7 6.5" stroke="#19c37d" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"></path>
+          <path d="M32 44h11" stroke="#19c37d" stroke-width="4.5" fill="none" stroke-linecap="round"></path>
+        </svg>
+        <span dir="ltr">Build<span>Tech</span></span>
+      </a>
+      <a class="legal__back" href="/">الرجوع للرئيسية</a>
+    </header>
+
+    <main class="legal__body">
+      <h1>{title}</h1>
+      <p class="legal__dim">آخر تحديث: <span dir="ltr">{updated}</span></p>
+      <slot />
+      <p class="legal__dim">
+        عندك سؤال؟ كلّمنا على <a href={whatsappLink('أهلاً، عندي سؤال عن الشروط أو الخصوصية.')} rel="noopener">واتساب</a> أو على
+        <a class="ltr" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+      </p>
+    </main>
+  </div>
+</Base>
+
+<style is:global>
+  /* Dark edge to edge, like the home page. */
+  body:has(.legal) {
+    background: #101314;
+  }
+
+  /* The text itself is written in the pages, so its styles reach into the slot. */
+  .legal__body h2 {
+    margin: 2rem 0 0.5rem;
+    font-size: 1.25rem;
+  }
+
+  .legal__body p,
+  .legal__body li {
+    color: #c9d1cc;
+    line-height: 1.9;
+  }
+
+  .legal__body ul {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0.5rem 0;
+    padding-inline-start: 1.25rem;
+  }
+
+  .legal__body a {
+    color: #19c37d;
+  }
+
+  .legal__body strong {
+    color: #f3f6f4;
+  }
+</style>
+
+<style>
+  .legal {
+    width: min(100% - 2rem, 46rem);
+    margin-inline: auto;
+    color: #f3f6f4;
+  }
+
+  .legal__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 1.25rem;
+    border-block-end: 1px solid #2c3335;
+  }
+
+  .legal__brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #ffffff;
+    font-size: 1.25rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .legal__brand span span {
+    color: #19c37d;
+  }
+
+  .legal__back {
+    color: #a3aba6;
+    font-size: 0.875rem;
+  }
+
+  .legal__body {
+    padding-block: 2rem 4rem;
+  }
+
+  .legal__body h1 {
+    margin: 0 0 0.25rem;
+    font-size: clamp(1.75rem, 1.3rem + 2vw, 2.5rem);
+  }
+
+  .legal__dim {
+    margin-block: 0 1.5rem;
+    color: #a3aba6;
+    font-size: 0.875rem;
+  }
+
+  .legal__body > .legal__dim:last-child {
+    margin-block: 2.5rem 0;
+    padding-block-start: 1.25rem;
+    border-block-start: 1px solid #2c3335;
+  }
+</style>

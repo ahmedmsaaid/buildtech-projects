@@ -8,10 +8,8 @@
  * unlike customer pages, which wear each customer's own colors.
  */
 import Base from '../layouts/Base.astro';
-import { getBanners, getPlansByProduct, getSiteSettings, periodLabel, readableOn } from '../lib/site';
-
-const WHATSAPP = '201020183845';
-const ask = (message: string) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(message)}`;
+import { CONTACT_EMAIL, whatsappLink as ask } from '../lib/contact';
+import { getBanners, getPlansByProduct, getSiteSettings, getTrialDays, periodLabel, readableOn } from '../lib/site';
 
 const products = [
   {
@@ -41,7 +39,7 @@ const products = [
 ] as const;
 
 // The owner sets these from the dashboard (see lib/site.ts).
-const [settings, banners, plansByProduct] = await Promise.all([getSiteSettings(), getBanners(), getPlansByProduct()]);
+const [settings, banners, plansByProduct, trialDays] = await Promise.all([getSiteSettings(), getBanners(), getPlansByProduct(), getTrialDays()]);
 const look = `--green: ${settings.accent}; --on-green: ${readableOn(settings.accent)}`;
 /** Only links to this site or to a web address are followed; anything else is dropped. */
 const safeLink = (url: string) => (/^(https?:\/\/|\/|#)/.test(url) ? url : null);
@@ -56,11 +54,39 @@ const included = [
 const steps = [
   { title: 'نتكلم', body: 'تقولنا نشاطك وإحنا نوريك النظام شغّال.' },
   { title: 'نجهّز حسابك', body: 'بنعمل صفحتك ولوحتك ببياناتك وألوانك.' },
-  { title: 'تبدأ تشتغل', body: 'تستلم اللينك وبيانات الدخول، وتجرّب 14 يوم.' },
+  { title: 'تبدأ تشتغل', body: trialDays > 0 ? `تستلم اللينك وبيانات الدخول، وتجرّب ${trialDays} يوم.` : 'تستلم اللينك وبيانات الدخول، وتبدأ من أول يوم.' },
+];
+
+// What an owner asks before paying. The full wording is on /terms.
+const terms = [
+  {
+    question: trialDays > 0 ? `بعد التجربة ${trialDays} يوم، إيه اللي بيحصل؟` : 'هدفع إزاي وإمتى؟',
+    answer: 'مفيش خصم تلقائي ومش بناخد منك بيانات دفع. قبل ما التجربة تخلص بنكلمك، وإنت اللي بتقرر. لو ما كملتش، حسابك بيتقفل وبياناتك بتفضل محفوظة 30 يوم لو حبيت ترجع.',
+  },
+  {
+    question: 'السعر شامل إيه؟',
+    answer: 'الاستضافة، صفحتك ولوحة التحكم على لينك باسمك، التحديثات والمميزات الجديدة، والدعم على واتساب. اللي برّه السعر: دومين خاص بيك، وأي تعديل مخصوص لنشاطك لوحدك.',
+  },
+  {
+    question: 'الدفع والتجديد إزاي؟',
+    answer: 'بتدفع مقدم عن المدة اللي تختارها. التجديد مش تلقائي: بننبّهك قبل النهاية بأسبوع، ولو السعر هيتغيّر بنبلّغك قبلها بـ 30 يوم.',
+  },
+  {
+    question: 'لو عايز ألغي؟',
+    answer: 'برسالة واتساب في أي وقت، من غير أسباب ولا غرامة. المدة اللي دفعتها بتكمّل لآخرها.',
+  },
+  {
+    question: 'وبياناتي؟',
+    answer: 'بياناتك ملكك. لو طلبتها بنبعتهالك في ملف خلال 3 أيام عمل، وبعد 30 يوم من قفل الحساب بتتمسح نهائي.',
+  },
 ];
 ---
 
-<Base title="منتجات BuildTech · أنظمة جاهزة لشغلك" accent={settings.accent}>
+<Base
+  title="BuildTech · أنظمة جاهزة للعيادات والصالونات والمطاعم والكافيهات"
+  description="نظام حجز أو منيو وطلبات باسم نشاطك، جاهز من النهارده. جرّبه دلوقتي من غير تسجيل، باشتراك ثابت ومن غير تطبيق يتنزّل."
+  accent={settings.accent}
+>
   <div class="lp" style={look}>
     <header class="lp__bar">
       <a class="lp__brand" href="/" aria-label="BuildTech">
@@ -87,7 +113,7 @@ const steps = [
           <a class="lp__btn lp__btn--line" href="#products">جرّب من غير تسجيل</a>
         </div>
         <ul class="lp__facts">
-          <li><strong>14 يوم</strong> تجربة</li>
+          {trialDays > 0 && <li><strong>{trialDays} يوم</strong> تجربة</li>}
           <li><strong>من غير</strong> تطبيق يتنزّل</li>
           <li><strong>سعر ثابت</strong> من غير مفاجآت</li>
         </ul>
@@ -196,6 +222,22 @@ const steps = [
         </ol>
       </section>
 
+      <section class="lp__section" aria-labelledby="terms-title">
+        <p class="lp__eyebrow" dir="ltr">04 / terms</p>
+        <h2 id="terms-title">قبل ما تدفع</h2>
+        <div class="lp__terms">
+          {
+            terms.map((term) => (
+              <details>
+                <summary>{term.question}</summary>
+                <p class="lp__muted">{term.answer}</p>
+              </details>
+            ))
+          }
+        </div>
+        <p class="lp__hint">الكلام كامل في <a href="/terms">شروط الاشتراك</a> و<a href="/privacy">سياسة الخصوصية</a>.</p>
+      </section>
+
       <section class="lp__cta">
         <h2>نشاطك مش في القايمة؟</h2>
         <p class="lp__muted">قولنا بتشتغل في إيه. النشاطات اللي بتتطلب أكتر بنبنيلها منتج جاهز الأول.</p>
@@ -204,8 +246,24 @@ const steps = [
     </main>
 
     <footer class="lp__foot">
-      <span dir="ltr">© BuildTech</span>
-      <a href="/login">دخول العملاء</a>
+      <div class="lp__footcols">
+        <div>
+          <p class="lp__foottitle" dir="ltr">Build<span>Tech</span></p>
+          <p>أنظمة جاهزة لشغلك: حجز للعيادات والصالونات، ومنيو وطلبات للمطاعم والكافيهات.</p>
+        </div>
+        <nav aria-label="تواصل معانا">
+          <p class="lp__foottitle">تواصل معانا</p>
+          <a href={ask('أهلاً، عايز أعرف أكتر عن منتجات BuildTech الجاهزة.')} rel="noopener">واتساب</a>
+          <a class="ltr" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+        </nav>
+        <nav aria-label="روابط">
+          <p class="lp__foottitle">روابط</p>
+          <a href="/terms">شروط الاشتراك</a>
+          <a href="/privacy">سياسة الخصوصية</a>
+          <a href="/login">دخول العملاء</a>
+        </nav>
+      </div>
+      <p class="lp__copy" dir="ltr">© {new Date().getFullYear()} BuildTech</p>
     </footer>
   </div>
 </Base>
@@ -532,10 +590,12 @@ const steps = [
     gap: 0.75rem;
   }
 
+  /* Three short facts in three equal columns, so none is left alone on a line of its own on a phone. */
   .lp__facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 2rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 0.5rem 1rem;
+    font-size: clamp(0.8125rem, 0.7rem + 0.5vw, 1rem);
     padding-block-start: 1.25rem;
     border-block-start: 1px solid var(--edge);
     color: var(--dim);
@@ -650,15 +710,95 @@ const steps = [
   }
 
   .lp__foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-    padding-block: 1.5rem;
+    display: grid;
+    gap: 1.5rem;
+    padding-block: 2rem 1.5rem;
     border-block-start: 1px solid var(--edge);
     color: var(--dim);
     font-size: 0.875rem;
+  }
+
+  .lp__footcols {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .lp__footcols nav {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+  }
+
+  .lp__footcols p {
+    margin: 0;
+    max-width: 22rem;
+  }
+
+  .lp .lp__foottitle {
+    margin-block-end: 0.25rem;
+    color: var(--paper);
+    font-weight: 700;
+  }
+
+  .lp__foottitle span {
+    color: var(--green);
+  }
+
+  .lp__copy {
+    margin: 0;
+    padding-block-start: 1rem;
+    border-block-start: 1px solid var(--edge);
+    text-align: start;
+  }
+
+  @media (min-width: 48rem) {
+    .lp__footcols {
+      grid-template-columns: 2fr 1fr 1fr;
+    }
+  }
+
+  /* The questions an owner asks before paying: each opens to its answer. */
+  .lp__terms {
+    display: grid;
+    border-block-start: 1px solid var(--edge);
+  }
+
+  .lp__terms details {
+    border-block-end: 1px solid var(--edge);
+  }
+
+  .lp__terms summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3rem;
+    padding-block: 0.875rem;
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .lp__terms summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .lp__terms summary::after {
+    content: '+';
+    flex: none;
+    color: var(--green);
+    font-size: 1.25rem;
+    line-height: 1;
+  }
+
+  .lp__terms details[open] summary::after {
+    content: '−';
+  }
+
+  .lp__terms p {
+    margin: 0;
+    padding-block-end: 1rem;
+    max-width: 44rem;
   }
 
   .lp__foot a {

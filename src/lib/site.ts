@@ -56,6 +56,13 @@ export function readableOn(hex: string): string {
   return luminance > 0.35 ? '#101314' : '#ffffff';
 }
 
+/** How many days a new customer may try a product before paying, as set in the owner dashboard. */
+export async function getTrialDays(): Promise<number> {
+  const [row] = await query<{ value: string }>("select value from platform_settings where key = 'trial_days'");
+  const days = Number(row?.value);
+  return row && Number.isInteger(days) && days >= 0 && days <= 365 ? days : 14;
+}
+
 export interface Banner {
   id: string;
   title: string;
