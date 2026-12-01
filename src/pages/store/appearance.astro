@@ -1,0 +1,24 @@
+---
+/** Appearance of the store's public page and this dashboard. */
+import AppearanceEditor from '../../components/AppearanceEditor.astro';
+import Icon from '../../components/Icon.astro';
+import Store from '../../layouts/Store.astro';
+import { saveAppearance } from '../../lib/theme';
+
+const { store } = Astro.locals;
+let problem: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  problem = await saveAppearance(store.id, await Astro.request.formData());
+  if (!problem) return Astro.redirect('/store/appearance?saved');
+}
+---
+
+<Store title="المظهر" subtitle="شكل المتجر واللوحة: الألوان والخط والأشكال">
+  <a slot="actions" class="btn btn--sm btn--soft" href={`/${store.slug}`} target="_blank" rel="noopener"><Icon name="external" />افتح المتجر</a>
+
+  {Astro.url.searchParams.has('saved') && <p class="notice" role="status"><Icon name="check" />الشكل اتحفظ واتطبّق على المتجر واللوحة.</p>}
+  {problem && <p class="notice notice--error" role="alert"><Icon name="ban" />{problem}</p>}
+
+  <AppearanceEditor account={store} publicPage="المتجر" />
+</Store>

@@ -1,0 +1,142 @@
+---
+/**
+ * The store's orders: what is waiting, what is on its way, and what was
+ * finished lately. Each moves to its next stage with one press, and the page
+ * reloads by itself so new orders appear.
+ */
+import Icon from '../../components/Icon.astro';
+import Store from '../../layouts/Store.astro';
+import { getStoreOrders, nextStatus, orderStatuses, orderStatusLabels, orderStatusTone, setStoreOrderStatus, type StoreOrder, type StoreOrderStatus } from '../../lib/stores';
+import { addDays, formatDay, formatMoment, nowIn } from '../../lib/time';
+import { text, whatsappNumber } from '../../lib/validate';
+
+const { store } = Astro.locals;
+const today = nowIn(store.timezone).day;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const status = text(form, 'status', 20) as StoreOrderStatus;
+  if (orderStatuses.includes(status)) await setStoreOrderStatus(store.id, text(form, 'id', 40), status);
+  return Astro.redirect('/store');
+}
+
+const orders = await getStoreOrders(store.id, addDays(today, -6));
+const open = orders.filter((order) => order.status === 'new' || order.status === 'confirmed' || order.status === 'shipped');
+const closed = orders.filter((order) => order.status === 'done' || order.status === 'cancelled');
+const todays = orders.filter((order) => order.day === today && order.status !== 'cancelled');
+const revenue = todays.reduce((sum, order) => sum + order.total, 0);
+const actions: Partial<Record<StoreOrderStatus, string>> = { new: 'أكّد الطلب', confirmed: 'خرج للتوصيل', shipped: 'اتسلّم' };
+
+function chatLink(order: StoreOrder): string {
+  const message = `أهلاً ${order.customer_name}، معاك ${store.name} بخصوص طلبك رقم ${order.number}.`;
+  return `https://wa.me/${whatsappNumber(order.customer_phone)}?text=${encodeURIComponent(message)}`;
+}
+---
+
+<Store title="الطلبات" subtitle={formatDay(today)} refreshEvery={30}>
+  <Fragment slot="actions">
+    <span class="badge" data-status={store.accepts_orders ? 'done' : 'cancelled'}>{store.accepts_orders ? 'بنستقبل طلبات' : 'الطلبات متوقفة'}</span>
+    <a class="btn btn--sm" href="/store/settings">غيّر</a>
+  </Fragment>
+
+  <div class="stats">
+    <p class="stat"><span class="stat__icon" data-tone="warn"><Icon name="hourglass" /></span><span><strong>{orders.filter((order) => order.status === 'new').length}</strong><span>طلب مستني تأكيد</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="clock" /></span><span><strong>{open.length}</strong><span>طلب شغال</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone="ok"><Icon name="check" /></span><span><strong>{todays.length}</strong><span>طلبات النهارده</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="wallet" /></span><span><strong>{revenue}</strong><span>مبيعات النهارده (ج)</span></span></p>
+  </div>
+
+  {
+    open.length === 0 ? (
+      <p class="card muted">مفيش طلبات شغالة دلوقتي. الطلب الجديد هيظهر هنا لوحده، وبيوصلك كمان على واتساب.</p>
+    ) : (
+      <div class="orders">
+        {open.map((order) => (
+          <article class="ticket-card" data-status={order.status === 'new' ? 'new' : order.status === 'confirmed' ? 'preparing' : 'ready'}>
+            <div class="row row--spread">
+              <span class="ticket-card__number">#{order.number}</span>
+              <span class="badge" data-status={orderStatusTone[order.status]}>{orderStatusLabels[order.status]}</span>
+            </div>
+            <div>
+              <strong>{order.customer_name}</strong>
+              <span class="block muted small">{formatMoment(order.created_at, store.timezone)}</span>
+            </div>
+
+            <ul class="queue">
+              {order.lines.map((line) => (
+                <li>
+                  <span class="queue__place">{line.quantity}</span>
+                  <span class="grow">{line.name}</span>
+                  <span class="muted small">{line.price * line.quantity} ج</span>
+                </li>
+              ))}
+            </ul>
+
+            {order.address && <p class="small"><Icon name="pin" /> {order.address}</p>}
+            {order.note && <p class="small"><Icon name="note" /> {order.note}</p>}
+
+            <div class="row row--spread">
+              <strong>{order.total + order.delivery_fee} ج{order.delivery_fee > 0 && <span class="muted small"> · منهم {order.delivery_fee} توصيل</span>}</strong>
+              <a class="small ltr" href={`tel:${order.customer_phone}`}>{order.customer_phone}</a>
+            </div>
+
+            <div class="row">
+              <form class="grow" method="post">
+                <input type="hidden" name="id" value={order.id} />
+                <input type="hidden" name="status" value={nextStatus[order.status]} />
+                <button class="btn btn--primary btn--block" type="submit">{actions[order.status]}</button>
+              </form>
+              <a class="btn btn--soft" href={chatLink(order)} target="_blank" rel="noopener" aria-label={`كلّم ${order.customer_name} واتساب`}><Icon name="chat" /></a>
+              <form method="post">
+                <input type="hidden" name="id" value={order.id} />
+                <input type="hidden" name="status" value="cancelled" />
+                <button class="btn btn--danger" type="submit" aria-label={`إلغاء طلب ${order.number}`}><Icon name="x" /></button>
+              </form>
+            </div>
+          </article>
+        ))}
+      </div>
+    )
+  }
+
+  {
+    closed.length > 0 && (
+      <details class="card">
+        <summary>الطلبات المنتهية في آخر أسبوع ({closed.length})</summary>
+        <div class="table-wrap">
+          <table class="cards-on-phone">
+            <thead>
+              <tr>
+                <th>الطلب</th>
+                <th>الوقت</th>
+                <th>العميل</th>
+                <th>الإجمالي</th>
+                <th>الحالة</th>
+              </tr>
+            </thead>
+            <tbody>
+              {closed.map((order) => (
+                <tr>
+                  <td>#{order.number}</td>
+                  <td data-label="الوقت">{formatMoment(order.created_at, store.timezone)}</td>
+                  <td data-label="العميل">{order.customer_name}</td>
+                  <td data-label="الإجمالي">{order.total + order.delivery_fee} ج</td>
+                  <td data-label="الحالة"><span class="badge" data-status={orderStatusTone[order.status]}>{orderStatusLabels[order.status]}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    )
+  }
+</Store>
+
+<style>
+  .orders {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+    gap: var(--s4);
+    align-items: start;
+  }
+</style>

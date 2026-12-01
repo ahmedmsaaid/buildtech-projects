@@ -1,0 +1,101 @@
+---
+/**
+ * The page a shopper lands on after sending their basket: the order as the
+ * shop will see it, and the button that passes it to the shop on WhatsApp.
+ * The address is private to whoever placed the order: its id cannot be guessed.
+ */
+import Icon from '../../../../../components/Icon.astro';
+import Base from '../../../../../layouts/Base.astro';
+import { getStoreBySlug, getStoreOrder, orderMessage, orderStatusLabels, orderStatusTone } from '../../../../../lib/stores';
+import { themeOf } from '../../../../../lib/theme';
+import { egyptianMobile, whatsappNumber } from '../../../../../lib/validate';
+
+const store = await getStoreBySlug(Astro.params.slug ?? '');
+const order = store && (await getStoreOrder(store.id, Astro.params.id ?? ''));
+if (!store || !order) return new Response(null, { status: 404 });
+
+const whatsapp = egyptianMobile(store.whatsapp);
+const sendLink = whatsapp ? `https://wa.me/${whatsappNumber(whatsapp)}?text=${encodeURIComponent(orderMessage(store, order))}` : null;
+const isNew = order.status === 'new';
+---
+
+<Base title={`طلب رقم ${order.number} · ${store.name}`} theme={themeOf(store)} isPrivate isDemo={store.demo_expires_at !== null}>
+  <main class="shell">
+    <section class="card sent">
+      <span class="sent__mark"><Icon name="check" /></span>
+      <h1>{isNew ? 'طلبك اتسجّل' : `طلب رقم ${order.number}`}</h1>
+      <p class="muted">
+        {isNew ? 'فاضل خطوة: ابعته للمتجر على واتساب عشان يأكّده معاك.' : 'ده آخر وضع لطلبك.'}
+      </p>
+      <span class="badge" data-status={orderStatusTone[order.status]}>{orderStatusLabels[order.status]}</span>
+      {
+        isNew && sendLink && (
+          <a class="btn btn--primary btn--block" href={sendLink} target="_blank" rel="noopener"><Icon name="chat" />ابعت الطلب على واتساب</a>
+        )
+      }
+    </section>
+
+    <section class="card" aria-labelledby="order-title">
+      <h2 id="order-title" class="card__title"><Icon name="bag" />طلب رقم {order.number}</h2>
+      <ul class="queue">
+        {order.lines.map((line) => (
+          <li>
+            <span class="queue__place">{line.quantity}</span>
+            <span class="grow">{line.name}</span>
+            <span>{line.price * line.quantity} ج</span>
+          </li>
+        ))}
+      </ul>
+      <dl class="facts">
+        {order.delivery_fee > 0 && (
+          <>
+            <dt>التوصيل</dt>
+            <dd>{order.delivery_fee} ج</dd>
+          </>
+        )}
+        <dt>الإجمالي</dt>
+        <dd><strong>{order.total + order.delivery_fee} ج</strong> · الدفع عند الاستلام</dd>
+        <dt>الاسم</dt>
+        <dd>{order.customer_name}</dd>
+        <dt>العنوان</dt>
+        <dd>{order.address}</dd>
+        {order.note && (
+          <>
+            <dt>ملاحظة</dt>
+            <dd>{order.note}</dd>
+          </>
+        )}
+      </dl>
+    </section>
+
+    <a class="btn btn--block" href={`/${store.slug}`}>ارجع للمتجر</a>
+    <p class="foot">المتجر من BuildTech</p>
+  </main>
+</Base>
+
+<style>
+  .sent {
+    justify-items: center;
+    text-align: center;
+  }
+
+  .sent h1,
+  .sent p {
+    margin: 0;
+  }
+
+  .sent h1 {
+    font-size: 1.5rem;
+  }
+
+  .sent__mark {
+    display: grid;
+    place-items: center;
+    width: 4rem;
+    height: 4rem;
+    border-radius: 50%;
+    background: var(--ok-soft);
+    color: var(--ok);
+    font-size: 2rem;
+  }
+</style>

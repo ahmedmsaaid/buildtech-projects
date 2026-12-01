@@ -1,0 +1,116 @@
+---
+/** One product: its details, price, picture and whether it is in stock, and the way to remove it. */
+import Icon from '../../../components/Icon.astro';
+import Store from '../../../layouts/Store.astro';
+import { deleteProduct, getCatalogue, getProduct, storeUpload, updateProduct } from '../../../lib/stores';
+import { text, wholeNumber } from '../../../lib/validate';
+
+const { store } = Astro.locals;
+let product = await getProduct(store.id, Astro.params.id ?? '');
+if (!product) return Astro.redirect('/store/products');
+
+const problems: string[] = [];
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+
+  if (form.has('delete')) {
+    await deleteProduct(store.id, product);
+    return Astro.redirect('/store/products?saved');
+  }
+
+  const name = text(form, 'name', 80);
+  const price = wholeNumber(form, 'price', 0, 1_000_000);
+  const oldText = text(form, 'old_price', 8);
+  const oldPrice = oldText === '' ? 0 : wholeNumber(form, 'old_price', 0, 1_000_000);
+  if (!name) problems.push('اسم المنتج مطلوب.');
+  if (price === null) problems.push('السعر لازم يكون رقم.');
+  if (oldPrice === null) problems.push('السعر قبل الخصم لازم يكون رقم.');
+  if (price !== null && oldPrice !== null && oldPrice > 0 && oldPrice <= price) problems.push('السعر قبل الخصم لازم يكون أكبر من السعر الحالي.');
+
+  const upload = problems.length === 0 ? await storeUpload(store.id, form, 'image') : null;
+  if (upload && !upload.ok) problems.push(upload.problem);
+
+  if (problems.length === 0 && upload?.ok && price !== null && oldPrice !== null) {
+    // A new picture replaces the old one; the box removes it without a replacement.
+    const image = upload.id ?? (form.has('remove_image') ? null : undefined);
+    const details = { categoryId: text(form, 'category', 40), name, description: text(form, 'description', 300), price, oldPrice, isAvailable: form.has('is_available') };
+    if (await updateProduct(store.id, product, details, image)) return Astro.redirect(`/store/products/${product.id}?saved`);
+    problems.push('اختار قسم من القايمة.');
+  }
+  product = (await getProduct(store.id, product.id)) ?? product;
+}
+
+const catalogue = await getCatalogue(store.id, { forStaff: true });
+---
+
+<Store title={product.name} subtitle="تعديل المنتج">
+  <a slot="actions" class="btn btn--sm btn--ghost" href="/store/products">كل المنتجات</a>
+
+  {Astro.url.searchParams.has('saved') && <p class="notice" role="status"><Icon name="check" />اتحفظ.</p>}
+  {
+    problems.length > 0 && (
+      <div class="notice notice--error" role="alert">
+        <Icon name="ban" />
+        <ul>{problems.map((problem) => <li>{problem}</li>)}</ul>
+      </div>
+    )
+  }
+
+  <form class="card stack" method="post" enctype="multipart/form-data">
+    <div class="grid-2">
+      <div class="field">
+        <label for="name">اسم المنتج</label>
+        <input id="name" name="name" type="text" value={product.name} required maxlength="80" />
+      </div>
+      <div class="field">
+        <label for="category">القسم</label>
+        <select id="category" name="category" required>
+          {catalogue.map((category) => <option value={category.id} selected={category.id === product.category_id}>{category.name}</option>)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="price">السعر (ج)</label>
+        <input id="price" name="price" type="number" value={product.price} min="0" required />
+      </div>
+      <div class="field">
+        <label for="old_price">السعر قبل الخصم (اختياري)</label>
+        <input id="old_price" name="old_price" type="number" value={product.old_price || ''} min="0" />
+        <p class="hint">لو كتبته، بيظهر مشطوب جنب السعر الحالي.</p>
+      </div>
+    </div>
+    <div class="field">
+      <label for="description">الوصف</label>
+      <textarea id="description" name="description" rows="3" maxlength="300">{product.description}</textarea>
+    </div>
+    <div class="field">
+      <label for="image">{product.image_id ? 'غيّر الصورة' : 'صورة المنتج'}</label>
+      <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+      <p class="hint">JPG أو PNG أو WebP، لحد 1.5 ميجا.</p>
+    </div>
+    {
+      product.image_id && (
+        <div class="row">
+          <img class="shot" src={`/${store.slug}/img/${product.image_id}`} alt="الصورة الحالية" />
+          <label class="small"><input type="checkbox" name="remove_image" /> شيل الصورة</label>
+        </div>
+      )
+    }
+    <label><input type="checkbox" name="is_available" checked={product.is_available} /> متوفر دلوقتي</label>
+    <p class="hint">شيل العلامة لو المنتج خلص. بيفضل ظاهر في المتجر ومكتوب عليه «خلص».</p>
+    <div class="row row--spread">
+      <button class="btn btn--primary" type="submit">حفظ</button>
+      <button class="btn btn--danger" type="submit" name="delete" value="1" formnovalidate>امسح المنتج</button>
+    </div>
+  </form>
+</Store>
+
+<style>
+  .shot {
+    width: 7rem;
+    height: 7rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    object-fit: cover;
+  }
+</style>

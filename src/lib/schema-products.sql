@@ -371,3 +371,95 @@ create table if not exists center_payments (
 
 create index if not exists center_payments_by_month on center_payments (center_id, month);
 create index if not exists center_payments_by_student on center_payments (student_id, month);
+
+-- ===========================================================================
+-- Product: WhatsApp store
+--
+-- A catalogue with pictures and prices. A shopper's basket is saved as an
+-- order and also sent to the shop on WhatsApp, where the sale is finished.
+-- ===========================================================================
+
+-- What makes an account a store. Shares its id with the account.
+create table if not exists stores (
+  id text primary key references accounts (id) on delete cascade,
+  about text not null default '',
+  phone text not null default '',
+  -- Where orders are sent.
+  whatsapp text not null default '',
+  address text not null default '',
+  map_url text not null default '',
+  -- Whole Egyptian pounds added to every order. 0 for none.
+  delivery_fee integer not null default 0 check (delivery_fee >= 0),
+  delivery_note text not null default '',
+  -- Off pauses ordering; the catalogue stays readable.
+  accepts_orders boolean not null default true
+);
+
+-- Product pictures. Small (the upload caps their size), so they live here
+-- instead of needing a separate file store.
+create table if not exists store_images (
+  id text primary key,
+  store_id text not null references stores (id) on delete cascade,
+  mime text not null,
+  data bytea not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists store_categories (
+  id text primary key,
+  store_id text not null references stores (id) on delete cascade,
+  name text not null,
+  sort_order integer not null default 0,
+  is_active boolean not null default true
+);
+
+create table if not exists store_products (
+  id text primary key,
+  store_id text not null references stores (id) on delete cascade,
+  category_id text not null references store_categories (id) on delete cascade,
+  name text not null,
+  description text not null default '',
+  -- Whole Egyptian pounds.
+  price integer not null default 0 check (price >= 0),
+  -- The price before a discount, or 0 when there is none.
+  old_price integer not null default 0 check (old_price >= 0),
+  -- Off shows the product as out of stock for now.
+  is_available boolean not null default true,
+  sort_order integer not null default 0,
+  image_id text references store_images (id) on delete set null
+);
+
+create index if not exists store_products_by_category on store_products (store_id, category_id, sort_order);
+
+create table if not exists store_orders (
+  id text primary key,
+  store_id text not null references stores (id) on delete cascade,
+  -- A short number that counts up in each store; what shop and shopper call the order.
+  number integer not null,
+  -- The calendar day in the store's timezone, as 'YYYY-MM-DD'.
+  day text not null check (day ~ '^\d{4}-\d{2}-\d{2}$'),
+  customer_name text not null default '',
+  customer_phone text not null default '',
+  address text not null default '',
+  note text not null default '',
+  status text not null default 'new' check (status in ('new', 'confirmed', 'shipped', 'done', 'cancelled')),
+  -- Sum of the lines below, fixed when the order was placed; delivery is kept beside it.
+  total integer not null default 0 check (total >= 0),
+  delivery_fee integer not null default 0 check (delivery_fee >= 0),
+  created_at timestamptz not null default now(),
+  unique (store_id, number)
+);
+
+create index if not exists store_orders_by_day on store_orders (store_id, day, created_at);
+
+create table if not exists store_order_items (
+  id text primary key,
+  order_id text not null references store_orders (id) on delete cascade,
+  product_id text references store_products (id) on delete set null,
+  -- Copied when the order was placed, so later catalogue edits do not rewrite it.
+  name text not null,
+  price integer not null,
+  quantity integer not null check (quantity between 1 and 50)
+);
+
+create index if not exists store_order_items_by_order on store_order_items (order_id);

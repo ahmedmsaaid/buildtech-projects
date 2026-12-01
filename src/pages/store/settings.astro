@@ -1,0 +1,140 @@
+---
+/** Store settings: what shoppers see about the shop, delivery, and the sections of the catalogue. */
+import Icon from '../../components/Icon.astro';
+import Store from '../../layouts/Store.astro';
+import { addCategory, getCatalogue, getStoreById, updateCategory, updateStoreDetails } from '../../lib/stores';
+import { egyptianMobile, text, wholeNumber } from '../../lib/validate';
+
+let { store } = Astro.locals;
+const problems: string[] = [];
+let saved = Astro.url.searchParams.has('saved');
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = text(form, '_action', 20);
+
+  if (action === 'details') {
+    const name = text(form, 'name', 80);
+    const mapUrl = text(form, 'map_url', 300);
+    const whatsapp = text(form, 'whatsapp', 20);
+    const deliveryFee = wholeNumber(form, 'delivery_fee', 0, 100_000);
+    if (!name) problems.push('اسم المتجر مطلوب.');
+    if (!egyptianMobile(whatsapp)) problems.push('رقم الواتساب لازم يكون 11 رقم ويبدأ بـ 01، لأن الطلبات بتتبعت عليه.');
+    if (deliveryFee === null) problems.push('مصاريف التوصيل لازم تكون رقم. اكتب 0 لو مفيش.');
+    if (mapUrl && !/^https:\/\//.test(mapUrl)) problems.push('رابط الخريطة لازم يبدأ بـ https://');
+
+    if (problems.length === 0 && deliveryFee !== null) {
+      await updateStoreDetails(store.id, {
+        name,
+        about: text(form, 'about', 500),
+        phone: text(form, 'phone', 20),
+        whatsapp,
+        address: text(form, 'address', 200),
+        map_url: mapUrl,
+        delivery_fee: deliveryFee,
+        delivery_note: text(form, 'delivery_note', 160),
+        accepts_orders: form.has('accepts_orders'),
+      });
+    }
+  }
+
+  if (action === 'category-add' || action === 'category-update') {
+    const name = text(form, 'name', 60);
+    if (!name) problems.push('اسم القسم مطلوب.');
+    else if (action === 'category-add') await addCategory(store.id, name);
+    else await updateCategory(store.id, text(form, 'id', 40), { name, is_active: form.has('is_active') });
+  }
+
+  if (problems.length === 0) return Astro.redirect('/store/settings?saved');
+  saved = false;
+  store = (await getStoreById(store.id)) ?? store;
+}
+
+const catalogue = await getCatalogue(store.id, { forStaff: true });
+---
+
+<Store title="الإعدادات" subtitle="بيانات المتجر والتوصيل وأقسام المنتجات">
+  <a slot="actions" class="btn btn--sm btn--soft" href={`/${store.slug}`} target="_blank" rel="noopener"><Icon name="external" />افتح المتجر</a>
+
+  {saved && <p class="notice" role="status"><Icon name="check" />اتحفظ.</p>}
+  {
+    problems.length > 0 && (
+      <div class="notice notice--error" role="alert">
+        <Icon name="ban" />
+        <ul>{problems.map((problem) => <li>{problem}</li>)}</ul>
+      </div>
+    )
+  }
+
+  <form class="card" method="post">
+    <input type="hidden" name="_action" value="details" />
+    <h2 class="card__title"><Icon name="bag" />بيانات المتجر</h2>
+    <div class="grid-2">
+      <div class="field">
+        <label for="name">اسم المتجر</label>
+        <input id="name" name="name" type="text" value={store.name} required maxlength="80" />
+      </div>
+      <div class="field">
+        <label for="whatsapp">واتساب الطلبات</label>
+        <input id="whatsapp" class="ltr" name="whatsapp" type="tel" value={store.whatsapp} maxlength="20" required />
+        <p class="hint">العميل بيبعت طلبه على الرقم ده.</p>
+      </div>
+      <div class="field">
+        <label for="phone">تليفون المتجر</label>
+        <input id="phone" class="ltr" name="phone" type="tel" value={store.phone} maxlength="20" />
+      </div>
+      <div class="field">
+        <label for="address">العنوان (اختياري)</label>
+        <input id="address" name="address" type="text" value={store.address} maxlength="200" />
+      </div>
+      <div class="field">
+        <label for="delivery_fee">مصاريف التوصيل (ج)</label>
+        <input id="delivery_fee" name="delivery_fee" type="number" value={store.delivery_fee} min="0" required />
+        <p class="hint">بتتضاف على كل طلب. اكتب 0 لو التوصيل مجاني أو بيتحدد بعدين.</p>
+      </div>
+      <div class="field">
+        <label for="delivery_note">كلمة عن التوصيل</label>
+        <input id="delivery_note" name="delivery_note" type="text" value={store.delivery_note} maxlength="160" placeholder="التوصيل جوه القاهرة والجيزة خلال يومين" />
+      </div>
+    </div>
+    <div class="field">
+      <label for="map_url">رابط الموقع على خرائط جوجل (اختياري)</label>
+      <input id="map_url" class="ltr" name="map_url" type="url" value={store.map_url} maxlength="300" placeholder="https://maps.app.goo.gl/..." />
+    </div>
+    <div class="field">
+      <label for="about">نبذة عن المتجر</label>
+      <textarea id="about" name="about" rows="3" maxlength="500">{store.about}</textarea>
+    </div>
+    <label>
+      <input type="checkbox" name="accepts_orders" checked={store.accepts_orders} />
+      بنستقبل طلبات
+      <span class="block hint">شيل العلامة لو قافل أو في إجازة. المنتجات بتفضل ظاهرة من غير طلب.</span>
+    </label>
+    <div><button class="btn btn--primary" type="submit">حفظ البيانات</button></div>
+  </form>
+
+  <section class="card" aria-labelledby="sections-title">
+    <h2 id="sections-title" class="card__title"><Icon name="note" />أقسام المنتجات</h2>
+    {
+      catalogue.map((category) => (
+        <form class="row" method="post">
+          <input type="hidden" name="_action" value="category-update" />
+          <input type="hidden" name="id" value={category.id} />
+          <input class="grow" name="name" type="text" value={category.name} aria-label="اسم القسم" required maxlength="60" />
+          <span class="muted small">{category.products.length} منتج</span>
+          <label class="row small">
+            <input type="checkbox" name="is_active" checked={category.is_active} />
+            ظاهر
+          </label>
+          <button class="btn btn--sm" type="submit">حفظ</button>
+        </form>
+      ))
+    }
+    <form class="row" method="post">
+      <input type="hidden" name="_action" value="category-add" />
+      <input class="grow" name="name" type="text" placeholder="قسم جديد، مثال: عروض الأسبوع" aria-label="اسم القسم الجديد" required maxlength="60" />
+      <button class="btn btn--sm btn--primary" type="submit">إضافة</button>
+    </form>
+    <p class="hint">القسم الفاضي أو اللي مش «ظاهر» مش بيظهر للعميل. المنتجات نفسها بتتضاف من صفحة <a href="/store/products">المنتجات</a>.</p>
+  </section>
+</Store>

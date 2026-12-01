@@ -1,0 +1,302 @@
+---
+/**
+ * A store's public page: the catalogue with pictures and prices, a basket,
+ * and the few details the shop needs to deliver. Sending the basket saves
+ * the order and leads to the page that passes it to the shop on WhatsApp.
+ * Works without JavaScript: quantities are ordinary number inputs.
+ */
+import Icon from '../../../../components/Icon.astro';
+import Base from '../../../../layouts/Base.astro';
+import { bookingLimiter } from '../../../../lib/rate-limit';
+import { getCatalogue, getStoreBySlug, placeStoreOrder } from '../../../../lib/stores';
+import { themeOf } from '../../../../lib/theme';
+import { egyptianMobile, text } from '../../../../lib/validate';
+
+const store = await getStoreBySlug(Astro.params.slug ?? '');
+if (!store) return new Response(null, { status: 404 });
+
+const catalogue = await getCatalogue(store.id);
+const canOrder = store.status === 'active' && store.accepts_orders;
+
+const problems: string[] = [];
+let typed = { name: '', phone: '', address: '', note: '' };
+const quantities = new Map<string, number>();
+
+if (Astro.request.method === 'POST' && canOrder) {
+  const form = await Astro.request.formData();
+  typed = { name: text(form, 'name', 80), phone: text(form, 'phone', 20), address: text(form, 'address', 200), note: text(form, 'note', 300) };
+
+  for (const [field, value] of form) {
+    if (field.startsWith('q_') && typeof value === 'string' && /^\d{1,3}$/.test(value)) quantities.set(field.slice(2), Number(value));
+  }
+
+  // Honeypot: people never see this field, so anything in it is a bot.
+  const isBot = text(form, 'website') !== '';
+  const mobile = egyptianMobile(typed.phone);
+  if (typed.name.length < 3) problems.push('اكتب اسمك.');
+  if (!mobile) problems.push('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.');
+  if (typed.address.length < 5) problems.push('اكتب عنوان التوصيل.');
+  if (!isBot && bookingLimiter.isLimited(Astro.clientAddress)) problems.push('محاولات كتير في وقت قصير. جرّب تاني بعد شوية.');
+
+  if (problems.length === 0 && mobile && !isBot) {
+    const result = await placeStoreOrder(store, { customerName: typed.name, customerPhone: mobile, address: typed.address, note: typed.note, quantities });
+    if (result.ok) return Astro.redirect(`/${store.slug}/order/${result.id}`);
+
+    const messages: Record<typeof result.reason, string> = {
+      closed: 'المتجر مش بيستقبل طلبات دلوقتي.',
+      empty: 'اختار منتج واحد على الأقل.',
+      unavailable: 'فيه منتج خلص من شوية. راجع طلبك.',
+      too_big: 'الطلب كبير قوي. قسّمه على طلبين أو كلّم المتجر.',
+    };
+    problems.push(messages[result.reason]);
+  }
+}
+---
+
+<Base
+  title={store.name}
+  description={store.about || `${store.name}: شوف المنتجات والأسعار واطلب في دقيقة، والطلب بيوصل المتجر على واتساب.`}
+  theme={themeOf(store)}
+  isDemo={store.demo_expires_at !== null}
+>
+  <main class="shell shell--menu">
+    <header class="hero">
+      <div class="hero__id">
+        <span class="avatar" aria-hidden="true">{store.name.trim().charAt(0)}</span>
+        <div>
+          <h1>{store.name}</h1>
+          {store.delivery_note && <p>{store.delivery_note}</p>}
+        </div>
+      </div>
+      <div class="hero__meta">
+        {store.address && (
+          store.map_url ? (
+            <a class="chip" href={store.map_url} target="_blank" rel="noopener"><Icon name="pin" />{store.address}</a>
+          ) : (
+            <span class="chip"><Icon name="pin" />{store.address}</span>
+          )
+        )}
+        {store.phone && <a class="chip ltr" href={`tel:${store.phone}`}><Icon name="phone" />{store.phone}</a>}
+      </div>
+    </header>
+
+    {store.about && <p class="card">{store.about}</p>}
+
+    {
+      problems.length > 0 && (
+        <div class="notice notice--error" role="alert">
+          <Icon name="ban" />
+          <ul>{problems.map((problem) => <li>{problem}</li>)}</ul>
+        </div>
+      )
+    }
+    {!canOrder && <p class="notice notice--error" role="status"><Icon name="ban" />المتجر مش بيستقبل طلبات دلوقتي. تقدر تتفرج على المنتجات.</p>}
+
+    {
+      catalogue.length === 0 ? (
+        <p class="card muted">المنتجات لسه بتتجهّز.</p>
+      ) : (
+        <>
+          <nav class="menu-nav" aria-label="أقسام المتجر">
+            {catalogue.map((category) => <a class="chip" href={`#c-${category.id}`}>{category.name}</a>)}
+          </nav>
+
+          <form class="stack" method="post" data-order-form>
+            {catalogue.map((category) => (
+              <section class="card" id={`c-${category.id}`} aria-labelledby={`t-${category.id}`}>
+                <h2 id={`t-${category.id}`} class="card__title"><Icon name="bag" />{category.name}</h2>
+                <ul class="goods">
+                  {category.products.map((product) => (
+                    <li class="good" data-sold-out={product.is_available ? undefined : ''}>
+                      {product.image_id ? (
+                        <img class="good__pic" src={`/${store.slug}/img/${product.image_id}`} alt={product.name} loading="lazy" width="320" height="320" />
+                      ) : (
+                        <span class="good__pic good__pic--blank" aria-hidden="true">{product.name.trim().charAt(0)}</span>
+                      )}
+                      <div class="good__text">
+                        <h3>{product.name}</h3>
+                        {product.description && <p class="muted small">{product.description}</p>}
+                        <p class="good__price">
+                          {product.price} ج
+                          {product.old_price > product.price && <s>{product.old_price} ج</s>}
+                        </p>
+                      </div>
+                      {!product.is_available ? (
+                        <span class="badge" data-status="cancelled">خلص</span>
+                      ) : (
+                        canOrder && (
+                          <div class="stepper" data-stepper>
+                            <button class="btn btn--sm" type="button" data-step="-1" aria-label={`قلّل ${product.name}`} hidden>−</button>
+                            <label class="sr-only" for={`q-${product.id}`}>عدد {product.name}</label>
+                            <input id={`q-${product.id}`} name={`q_${product.id}`} type="number" min="0" max="50" value={quantities.get(product.id) ?? 0} data-price={product.price} inputmode="numeric" />
+                            <button class="btn btn--sm btn--primary" type="button" data-step="1" aria-label={`زوّد ${product.name}`} hidden>+</button>
+                          </div>
+                        )
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+
+            {
+              canOrder && (
+                <section class="card" aria-labelledby="you-title">
+                  <h2 id="you-title" class="card__title"><Icon name="users" />بيانات التوصيل</h2>
+                  <div class="grid-2">
+                    <div class="field">
+                      <label for="name">الاسم</label>
+                      <input id="name" name="name" type="text" value={typed.name} autocomplete="name" required minlength="3" maxlength="80" />
+                    </div>
+                    <div class="field">
+                      <label for="phone">رقم الموبايل</label>
+                      <input id="phone" class="ltr" name="phone" type="tel" value={typed.phone} autocomplete="tel" inputmode="tel" placeholder="01xxxxxxxxx" required />
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="address">العنوان بالتفصيل</label>
+                    <textarea id="address" name="address" rows="2" maxlength="200" autocomplete="street-address" placeholder="المنطقة، الشارع، رقم العمارة والدور" required>{typed.address}</textarea>
+                  </div>
+                  <div class="field">
+                    <label for="note">ملاحظة (اختياري)</label>
+                    <textarea id="note" name="note" rows="2" maxlength="300" placeholder="مقاس، لون، ميعاد مناسب للتوصيل...">{typed.note}</textarea>
+                  </div>
+
+                  <div class="trap" aria-hidden="true">
+                    <label for="website">سيب الخانة دي فاضية</label>
+                    <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
+                  </div>
+
+                  <p class="hint">
+                    {store.delivery_fee > 0 ? `التوصيل ${store.delivery_fee} ج بيتضاف على الطلب. ` : ''}
+                    بعد ما تدوس، هتبعت الطلب للمتجر على واتساب بضغطة عشان يأكّده معاك. الدفع عند الاستلام.
+                  </p>
+                </section>
+              )
+            }
+
+            {
+              canOrder && (
+                <div class="cartbar">
+                  <span class="cartbar__sum">
+                    <strong data-cart-total>0</strong> ج
+                    <small class="muted"><span data-cart-count>0</span> قطعة</small>
+                  </span>
+                  <button class="btn btn--primary" type="submit"><Icon name="check" />كمّل الطلب</button>
+                </div>
+              )
+            }
+          </form>
+        </>
+      )
+    }
+
+    <p class="foot">المتجر من BuildTech</p>
+  </main>
+</Base>
+
+<style>
+  /* Two products to a row on a phone, more as the screen widens. */
+  .goods {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s4) var(--s3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  @media (min-width: 40rem) {
+    .goods {
+      grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+      gap: var(--s4);
+    }
+  }
+
+  .good {
+    display: grid;
+    align-content: start;
+    gap: var(--s2);
+  }
+
+  .good__pic {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: var(--radius);
+    object-fit: cover;
+    background: var(--tint);
+  }
+
+  .good__pic--blank {
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-size: 2.5rem;
+    font-weight: 700;
+  }
+
+  .good h3 {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .good p {
+    margin: 0;
+  }
+
+  .good__price {
+    font-weight: 700;
+  }
+
+  .good__price s {
+    margin-inline-start: var(--s2);
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 400;
+  }
+
+  .good[data-sold-out] .good__pic,
+  .good[data-sold-out] .good__text {
+    opacity: 0.55;
+  }
+</style>
+
+<script>
+  // Plus and minus buttons, and a running total. The quantities themselves
+  // are ordinary number inputs, so the order still sends without this script.
+  const form = document.querySelector<HTMLFormElement>('[data-order-form]');
+  const total = document.querySelector('[data-cart-total]');
+  const count = document.querySelector('[data-cart-count]');
+  const inputs = [...(form?.querySelectorAll<HTMLInputElement>('input[data-price]') ?? [])];
+
+  function refresh() {
+    let sum = 0;
+    let items = 0;
+    for (const input of inputs) {
+      const quantity = Math.max(0, Math.min(50, Number(input.value) || 0));
+      sum += quantity * Number(input.dataset.price);
+      items += quantity;
+      // The minus button only works once there is something to take away.
+      const minus = input.closest('[data-stepper]')?.querySelector<HTMLButtonElement>('[data-step="-1"]');
+      if (minus) minus.disabled = quantity === 0;
+    }
+    if (total) total.textContent = String(sum);
+    if (count) count.textContent = String(items);
+  }
+
+  form?.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((button) => {
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      const input = button.closest('[data-stepper]')?.querySelector<HTMLInputElement>('input');
+      if (!input) return;
+      input.value = String(Math.max(0, Math.min(50, (Number(input.value) || 0) + Number(button.dataset.step))));
+      refresh();
+    });
+  });
+
+  form?.addEventListener('input', refresh);
+  refresh();
+</script>

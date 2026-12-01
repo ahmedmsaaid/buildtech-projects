@@ -1,0 +1,24 @@
+---
+/** The WhatsApp store dashboard: the shared shell with the store's own sections. */
+import Dashboard, { type DashboardLink } from './Dashboard.astro';
+
+interface Props {
+  title: string;
+  subtitle?: string;
+  /** Seconds between automatic reloads, for the live orders list. */
+  refreshEvery?: number;
+}
+
+const links: DashboardLink[] = [
+  { href: '/store', label: 'الطلبات', icon: 'clock' },
+  { href: '/store/products', label: 'المنتجات', icon: 'bag' },
+  { href: '/store/reports', label: 'التقارير', icon: 'chart' },
+  { href: '/store/appearance', label: 'المظهر', icon: 'palette' },
+  { href: '/store/settings', label: 'الإعدادات', icon: 'settings' },
+];
+---
+
+<Dashboard {...Astro.props} links={links}>
+  <slot name="actions" slot="actions" />
+  <slot />
+</Dashboard>

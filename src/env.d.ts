@@ -21,5 +21,7 @@ declare namespace App {
     gym: import('./lib/gyms').Gym;
     /** On the tutoring centre dashboard (/center). */
     center: import('./lib/centers').Center;
+    /** On the WhatsApp store dashboard (/store). */
+    store: import('./lib/stores').Store;
   }
 }

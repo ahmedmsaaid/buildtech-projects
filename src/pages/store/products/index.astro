@@ -1,0 +1,167 @@
+---
+/** The catalogue as the shop manages it: every product by section, and the form that adds a new one with its picture. */
+import Icon from '../../../components/Icon.astro';
+import Store from '../../../layouts/Store.astro';
+import { addProduct, getCatalogue, storeUpload } from '../../../lib/stores';
+import { text, wholeNumber } from '../../../lib/validate';
+
+const { store } = Astro.locals;
+const problems: string[] = [];
+let typed = { name: '', description: '', price: '', oldPrice: '', categoryId: '' };
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  typed = { name: text(form, 'name', 80), description: text(form, 'description', 300), price: text(form, 'price', 8), oldPrice: text(form, 'old_price', 8), categoryId: text(form, 'category', 40) };
+  const price = wholeNumber(form, 'price', 0, 1_000_000);
+  const oldPrice = typed.oldPrice === '' ? 0 : wholeNumber(form, 'old_price', 0, 1_000_000);
+
+  if (!typed.name) problems.push('اسم المنتج مطلوب.');
+  if (price === null) problems.push('السعر لازم يكون رقم.');
+  if (oldPrice === null) problems.push('السعر قبل الخصم لازم يكون رقم.');
+  if (price !== null && oldPrice !== null && oldPrice > 0 && oldPrice <= price) problems.push('السعر قبل الخصم لازم يكون أكبر من السعر الحالي.');
+
+  // The picture is stored only once everything else is right, so a rejected form leaves nothing behind.
+  const upload = problems.length === 0 ? await storeUpload(store.id, form, 'image') : null;
+  if (upload && !upload.ok) problems.push(upload.problem);
+
+  if (problems.length === 0 && upload?.ok && price !== null && oldPrice !== null) {
+    const id = await addProduct(store.id, { categoryId: typed.categoryId, name: typed.name, description: typed.description, price, oldPrice }, upload.id);
+    if (id) return Astro.redirect('/store/products?saved');
+    problems.push('اختار قسم من القايمة.');
+  }
+}
+
+const catalogue = await getCatalogue(store.id, { forStaff: true });
+const total = catalogue.reduce((sum, category) => sum + category.products.length, 0);
+---
+
+<Store title="المنتجات" subtitle={`${total} منتج في ${catalogue.length} قسم`}>
+  <a slot="actions" class="btn btn--sm btn--soft" href={`/${store.slug}`} target="_blank" rel="noopener"><Icon name="external" />افتح المتجر</a>
+
+  {Astro.url.searchParams.has('saved') && <p class="notice" role="status"><Icon name="check" />اتحفظ.</p>}
+  {
+    problems.length > 0 && (
+      <div class="notice notice--error" role="alert">
+        <Icon name="ban" />
+        <ul>{problems.map((problem) => <li>{problem}</li>)}</ul>
+      </div>
+    )
+  }
+
+  <div class="board">
+    <div class="stack">
+      {catalogue.length === 0 && <p class="card muted">لسه مفيش أقسام. ضيف قسم من <a href="/store/settings">الإعدادات</a>.</p>}
+      {
+        catalogue.map((category) => (
+          <section class="card" aria-labelledby={`c-${category.id}`}>
+            <div class="card__head">
+              <h2 id={`c-${category.id}`} class="card__title"><Icon name="bag" />{category.name}</h2>
+              {!category.is_active && <span class="badge" data-status="cancelled">مخفي</span>}
+            </div>
+            {
+              category.products.length === 0 ? (
+                <p class="muted small">القسم ده فاضي، فمش بيظهر في المتجر.</p>
+              ) : (
+                <ul class="items">
+                  {category.products.map((product) => (
+                    <li>
+                      <a class="item" href={`/store/products/${product.id}`}>
+                        {product.image_id ? (
+                          <img src={`/${store.slug}/img/${product.image_id}`} alt="" loading="lazy" width="56" height="56" />
+                        ) : (
+                          <span class="item__blank" aria-hidden="true">{product.name.trim().charAt(0)}</span>
+                        )}
+                        <span class="grow">
+                          <strong>{product.name}</strong>
+                          <span class="block muted small">
+                            {product.price} ج{product.old_price > 0 && ` · قبل الخصم ${product.old_price} ج`}
+                          </span>
+                        </span>
+                        {!product.is_available && <span class="badge" data-status="cancelled">خلص</span>}
+                        <span class="muted small">تعديل</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )
+            }
+          </section>
+        ))
+      }
+    </div>
+
+    <form class="card board__side stack" method="post" enctype="multipart/form-data" aria-labelledby="add-title">
+      <h2 id="add-title" class="card__title"><Icon name="plus" />منتج جديد</h2>
+      <div class="field">
+        <label for="name">اسم المنتج</label>
+        <input id="name" name="name" type="text" value={typed.name} required maxlength="80" />
+      </div>
+      <div class="field">
+        <label for="category">القسم</label>
+        <select id="category" name="category" required>
+          {catalogue.map((category) => <option value={category.id} selected={category.id === typed.categoryId}>{category.name}</option>)}
+        </select>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="price">السعر (ج)</label>
+          <input id="price" name="price" type="number" value={typed.price} min="0" required />
+        </div>
+        <div class="field">
+          <label for="old_price">قبل الخصم (اختياري)</label>
+          <input id="old_price" name="old_price" type="number" value={typed.oldPrice} min="0" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="description">الوصف (اختياري)</label>
+        <textarea id="description" name="description" rows="2" maxlength="300">{typed.description}</textarea>
+      </div>
+      <div class="field">
+        <label for="image">صورة المنتج (اختياري)</label>
+        <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+        <p class="hint">JPG أو PNG أو WebP، لحد 1.5 ميجا. الصورة المربعة بتطلع أحسن.</p>
+      </div>
+      <button class="btn btn--primary btn--block" type="submit">ضيف المنتج</button>
+    </form>
+  </div>
+</Store>
+
+<style>
+  .items {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .item {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding-block: var(--s2);
+    border-block-end: 1px solid var(--line);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .items li:last-child .item {
+    border-block-end: 0;
+  }
+
+  .item img,
+  .item__blank {
+    flex: none;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+  }
+
+  .item__blank {
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-weight: 700;
+  }
+</style>

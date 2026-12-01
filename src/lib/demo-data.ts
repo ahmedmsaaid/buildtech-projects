@@ -88,6 +88,7 @@ export const demoNames = {
   cafe: { name: 'كافيه روقان', contact: 'أ. يوسف منير' },
   gym: { name: 'باور جيم', contact: 'كابتن هشام' },
   center: { name: 'سنتر التفوق', contact: 'أ. مصطفى كمال' },
+  store: { name: 'بيت الأناقة', contact: 'أ. نهى عادل' },
 } as const;
 
 /** What a barbershop offers, in place of a clinic's kinds of visit. */
@@ -462,6 +463,106 @@ export async function fillCenter(run: Run, accountId: string, today: string): Pr
           month,
           index % 9 === 5 ? group.fee - 150 : group.fee,
           today,
+        ]);
+      }
+    }
+  }
+}
+
+const storeCatalogue: [category: string, products: [name: string, description: string, price: number, oldPrice: number, picture: string, color: string][]][] = [
+  [
+    'ملابس',
+    [
+      ['تيشيرت قطن سادة', 'قطن 100%، مقاسات من M لـ XXL', 220, 280, '👕', '#dbeafe'],
+      ['قميص كاروهات', 'قماش تقيل، كم طويل', 380, 0, '👔', '#e0e7ff'],
+      ['فستان صيفي', 'خامة خفيفة، ألوان متعددة', 450, 550, '👗', '#fce7f3'],
+      ['جاكيت جينز', 'كلاسيك، مقاسات كاملة', 690, 0, '🧥', '#e0f2fe'],
+    ],
+  ],
+  [
+    'أحذية وشنط',
+    [
+      ['كوتشي رياضي', 'نعل طبي مريح، مقاسات 40 لـ 45', 520, 650, '👟', '#dcfce7'],
+      ['شنطة يد جلد', 'جلد طبيعي، تلات ألوان', 480, 0, '👜', '#fef3c7'],
+      ['شنطة ضهر', 'مناسبة للاب توب 15 بوصة', 350, 0, '🎒', '#fee2e2'],
+    ],
+  ],
+  [
+    'إكسسوارات',
+    [
+      ['ساعة يد', 'ضد المياه، ضمان سنة', 750, 900, '⌚', '#f3e8ff'],
+      ['نضارة شمس', 'حماية UV كاملة', 260, 0, '🕶️', '#ffedd5'],
+      ['كاب', 'مقاس واحد قابل للتعديل', 120, 0, '🧢', '#e2e8f0'],
+      ['حزام جلد', 'جلد طبيعي، إبزيم معدن', 190, 0, '🪢', '#fef9c3'],
+    ],
+  ],
+];
+
+/** A square picture made of a color and one symbol: enough to make a demo catalogue look stocked. */
+function tile(picture: string, color: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><rect width="320" height="320" fill="${color}"/><text x="160" y="160" font-size="150" text-anchor="middle" dominant-baseline="central">${picture}</text></svg>`;
+  return Buffer.from(svg, 'utf8').toString('base64');
+}
+
+/**
+ * Makes an existing account a store with a stocked catalogue and ten days
+ * of orders, a few of them still waiting, so every screen has something to show.
+ */
+export async function fillStore(run: Run, accountId: string, today: string): Promise<void> {
+  await run(
+    `insert into stores (id, about, phone, whatsapp, address, delivery_fee, delivery_note)
+     values ($1, $2, '01000000000', '01000000000', 'أونلاين · القاهرة', 50, 'التوصيل جوه القاهرة والجيزة خلال يومين')`,
+    [accountId, 'ملابس وإكسسوارات بخامات كويسة وأسعار معقولة. المعاينة عند الاستلام، والاستبدال خلال 14 يوم.'],
+  );
+
+  const goods: { id: string; name: string; price: number }[] = [];
+  for (const [categoryOrder, [category, products]] of storeCatalogue.entries()) {
+    const categoryId = crypto.randomUUID();
+    await run('insert into store_categories (id, store_id, name, sort_order) values ($1, $2, $3, $4)', [categoryId, accountId, category, categoryOrder + 1]);
+    for (const [productOrder, [name, description, price, oldPrice, picture, color]] of products.entries()) {
+      const imageId = crypto.randomUUID();
+      const productId = crypto.randomUUID();
+      goods.push({ id: productId, name, price });
+      await run("insert into store_images (id, store_id, mime, data) values ($1, $2, 'image/svg+xml', decode($3, 'base64'))", [imageId, accountId, tile(picture, color)]);
+      await run(
+        'insert into store_products (id, store_id, category_id, name, description, price, old_price, image_id, sort_order) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+        [productId, accountId, categoryId, name, description, price, oldPrice, imageId, productOrder + 1],
+      );
+    }
+  }
+  // One product is out of stock, so the catalogue shows how that looks.
+  await run('update store_products set is_available = false where id = $1', [goods[3].id]);
+
+  const areas = ['مدينة نصر، شارع الطيران', 'المعادي، شارع 9', 'الدقي، شارع التحرير', 'مصر الجديدة، الكوربة', 'فيصل، شارع العشرين', '6 أكتوبر، الحي السابع'];
+  let number = 0;
+  for (let offset = -10; offset <= 0; offset++) {
+    const day = addDays(today, offset);
+    const count = offset === 0 ? 4 : 2 + pick(offset + 70, 4);
+    for (let index = 0; index < count; index++) {
+      const seed = (offset + 30) * 19 + index;
+      const orderId = crypto.randomUUID();
+      const status = offset === 0 ? (['new', 'new', 'confirmed', 'shipped'] as const)[index] : offset === -1 ? 'shipped' : pick(seed + 9, 11) === 0 ? 'cancelled' : 'done';
+      const lines = Array.from({ length: 1 + pick(seed + 4, 3) }, (_, line) => ({
+        good: goods[pick(seed * 5 + line * 11, goods.length)],
+        quantity: 1 + pick(seed + line, 2),
+      })).filter((line, position, all) => all.findIndex((other) => other.good.id === line.good.id) === position);
+      const total = lines.reduce((sum, line) => sum + line.good.price * line.quantity, 0);
+      const [customer, phone] = people[pick(seed + 6, people.length)];
+      number += 1;
+
+      await run(
+        `insert into store_orders (id, store_id, number, day, customer_name, customer_phone, address, status, total, delivery_fee, created_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 50, now() - make_interval(days => $10, mins => $11))`,
+        [orderId, accountId, number, day, customer, phone, areas[pick(seed + 2, areas.length)], status, total, -offset, (count - index) * 35],
+      );
+      for (const line of lines) {
+        await run('insert into store_order_items (id, order_id, product_id, name, price, quantity) values ($1, $2, $3, $4, $5, $6)', [
+          crypto.randomUUID(),
+          orderId,
+          line.good.id,
+          line.good.name,
+          line.good.price,
+          line.quantity,
         ]);
       }
     }

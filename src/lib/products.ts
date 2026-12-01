@@ -13,6 +13,7 @@ import { getCenterById, getCenterUsage, setUpCenter } from './centers';
 import { getClinicById, getClinicUsage, setUpClinic } from './clinics';
 import { getGymById, getGymUsage, setUpGym } from './gyms';
 import { getRestaurantById, getRestaurantUsage, setUpRestaurant } from './restaurants';
+import { getStoreById, getStoreUsage, setUpStore } from './stores';
 
 export interface Product {
   key: string;
@@ -20,11 +21,11 @@ export interface Product {
   customer: string;
   customers: string;
   /** Icon name from components/Icon.astro. */
-  icon: 'pulse' | 'building' | 'scissors' | 'cup' | 'dumbbell' | 'book';
+  icon: 'pulse' | 'building' | 'scissors' | 'cup' | 'dumbbell' | 'book' | 'bag';
   /** Where a customer's staff work. Everyone signs in at /login and is sent here. */
   dashboardPath: string;
   /** Which public pages show this product's customers: the folder under pages/site. */
-  pages: 'clinic' | 'restaurant' | 'gym' | 'center';
+  pages: 'clinic' | 'restaurant' | 'gym' | 'center' | 'store';
   /** What the customer's public page is called, for buttons that open it. */
   publicPage: string;
   /** Puts what this product's dashboard pages need on the request (see env.d.ts). */
@@ -175,6 +176,32 @@ products.center = {
     { name: 'center_enrollments', where: 'center_id = $1' },
     { name: 'center_attendance', where: 'center_id = $1' },
     { name: 'center_payments', where: 'center_id = $1' },
+  ],
+};
+
+products.store = {
+  key: 'store',
+  customer: 'متجر واتساب',
+  customers: 'متاجر واتساب',
+  icon: 'bag',
+  dashboardPath: '/store',
+  pages: 'store',
+  publicPage: 'المتجر',
+  load: async (locals, accountId) => {
+    const store = await getStoreById(accountId);
+    if (store) locals.store = store;
+  },
+  setupFields: [],
+  setUp: (accountId, _answers, contactPhone) => setUpStore(accountId, contactPhone),
+  usage: getStoreUsage,
+  // Pictures come before the products that show them.
+  tables: [
+    { name: 'stores', where: 'id = $1' },
+    { name: 'store_images', where: 'store_id = $1' },
+    { name: 'store_categories', where: 'store_id = $1' },
+    { name: 'store_products', where: 'store_id = $1' },
+    { name: 'store_orders', where: 'store_id = $1' },
+    { name: 'store_order_items', where: 'order_id in (select id from store_orders where store_id = $1)' },
   ],
 };
 
