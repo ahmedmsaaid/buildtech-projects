@@ -1,0 +1,22 @@
+---
+/** The gym dashboard: the shared shell with the gym's own sections. */
+import Dashboard, { type DashboardLink } from './Dashboard.astro';
+
+interface Props {
+  title: string;
+  subtitle?: string;
+}
+
+const links: DashboardLink[] = [
+  { href: '/gym', label: 'النهارده', icon: 'check' },
+  { href: '/gym/members', label: 'الأعضاء', icon: 'users' },
+  { href: '/gym/reports', label: 'التقارير', icon: 'chart' },
+  { href: '/gym/appearance', label: 'المظهر', icon: 'palette' },
+  { href: '/gym/settings', label: 'الإعدادات', icon: 'settings' },
+];
+---
+
+<Dashboard {...Astro.props} links={links}>
+  <slot name="actions" slot="actions" />
+  <slot />
+</Dashboard>

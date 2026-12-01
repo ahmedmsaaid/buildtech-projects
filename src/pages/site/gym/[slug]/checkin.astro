@@ -1,0 +1,101 @@
+---
+/**
+ * Where the code at the gym's door leads: a member types their mobile and
+ * their visit is recorded, if their subscription is running.
+ */
+import Icon from '../../../../components/Icon.astro';
+import Base from '../../../../layouts/Base.astro';
+import { checkIn, daysLeft, findMember, getGymBySlug } from '../../../../lib/gyms';
+import { bookingLimiter } from '../../../../lib/rate-limit';
+import { themeOf } from '../../../../lib/theme';
+import { formatDay, nowIn } from '../../../../lib/time';
+import { egyptianMobile, text } from '../../../../lib/validate';
+
+const gym = await getGymBySlug(Astro.params.slug ?? '');
+if (!gym || gym.status === 'suspended') return new Response(null, { status: 404 });
+
+const today = nowIn(gym.timezone).day;
+let typed = '';
+let problem: string | null = null;
+let welcome: { name: string; left: number; repeated: boolean } | null = null;
+
+if (Astro.request.method === 'POST') {
+  typed = text(await Astro.request.formData(), 'phone', 20);
+  const mobile = egyptianMobile(typed);
+
+  if (bookingLimiter.isLimited(Astro.clientAddress)) problem = 'محاولات كتير. جرّب تاني بعد شوية.';
+  else if (!mobile) problem = 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.';
+  else {
+    const member = await findMember(gym.id, mobile);
+    if (!member) problem = 'الرقم ده مش مسجّل عندنا. اسأل في الاستقبال.';
+    else {
+      const result = await checkIn(gym.id, member, today);
+      if (result.ok) welcome = { name: member.name.split(' ')[0], left: daysLeft(member, today), repeated: result.repeated };
+      else problem = result.reason === 'none' ? 'مفيش اشتراك مسجّل باسمك. اسأل في الاستقبال.' : `اشتراكك انتهى يوم ${formatDay(member.ends_on!)}. جدّده في الاستقبال.`;
+    }
+  }
+}
+---
+
+<Base title={`تسجيل الحضور · ${gym.name}`} theme={themeOf(gym)} isPrivate isDemo={gym.demo_expires_at !== null}>
+  <main class="shell">
+    <header class="hero">
+      <div class="hero__id">
+        <span class="avatar" aria-hidden="true">{gym.name.trim().charAt(0)}</span>
+        <div>
+          <h1>{gym.name}</h1>
+          <p>تسجيل الحضور · {formatDay(today)}</p>
+        </div>
+      </div>
+    </header>
+
+    {
+      welcome ? (
+        <section class="card welcome" role="status" data-stay>
+          <span class="welcome__mark"><Icon name="check" /></span>
+          <h2>{welcome.repeated ? `أهلاً تاني يا ${welcome.name}` : `أهلاً يا ${welcome.name}`}</h2>
+          <p>{welcome.repeated ? 'حضورك متسجّل النهارده قبل كده.' : 'حضورك اتسجّل. تمرين موفق.'}</p>
+          <p class="muted">باقي في اشتراكك {welcome.left} يوم.</p>
+          <a class="btn" href={`/${gym.slug}/checkin`}>عضو تاني</a>
+        </section>
+      ) : (
+        <section class="card" aria-labelledby="in-title">
+          <h2 id="in-title" class="card__title"><Icon name="check" />سجّل حضورك</h2>
+          {problem && <p class="notice notice--error" role="alert" data-stay><Icon name="ban" />{problem}</p>}
+          <form class="stack" method="post">
+            <div class="field">
+              <label for="phone">رقم موبايلك</label>
+              <input id="phone" class="ltr" name="phone" type="tel" value={typed} inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel" required autofocus />
+            </div>
+            <button class="btn btn--primary btn--block" type="submit">سجّل حضوري</button>
+          </form>
+        </section>
+      )
+    }
+
+    <p class="foot">نظام الاشتراكات من BuildTech</p>
+  </main>
+</Base>
+
+<style>
+  .welcome {
+    justify-items: center;
+    text-align: center;
+  }
+
+  .welcome h2,
+  .welcome p {
+    margin: 0;
+  }
+
+  .welcome__mark {
+    display: grid;
+    place-items: center;
+    width: 4rem;
+    height: 4rem;
+    border-radius: 50%;
+    background: var(--ok-soft);
+    color: var(--ok);
+    font-size: 2rem;
+  }
+</style>

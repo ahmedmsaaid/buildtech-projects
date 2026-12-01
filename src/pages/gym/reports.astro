@@ -1,0 +1,82 @@
+---
+/** How the gym is doing over a period: money taken, subscriptions sold, new members and attendance. */
+import Icon from '../../components/Icon.astro';
+import Gym from '../../layouts/Gym.astro';
+import { getGymReport } from '../../lib/gyms';
+import { addDays, formatDay, formatShortDay, nowIn } from '../../lib/time';
+
+const { gym } = Astro.locals;
+const today = nowIn(gym.timezone).day;
+
+const ranges = [7, 30, 90];
+const requested = Number(Astro.url.searchParams.get('days'));
+const span = ranges.includes(requested) ? requested : 30;
+const fromDay = addDays(today, -(span - 1));
+
+const report = await getGymReport(gym.id, fromDay, today);
+// The chart always shows the last 14 days, including days nobody came.
+const recent = span >= 14 ? report : await getGymReport(gym.id, addDays(today, -13), today);
+const chartDays = Array.from({ length: 14 }, (_, offset) => addDays(today, offset - 13)).map((day) => ({
+  day,
+  visits: recent.visitsPerDay.find((entry) => entry.day === day)?.visits ?? 0,
+}));
+const tallest = Math.max(1, ...chartDays.map((entry) => entry.visits));
+const bestPlan = Math.max(1, ...report.plans.map((plan) => plan.sold));
+const { totals } = report;
+---
+
+<Gym title="التقارير" subtitle={`من ${formatDay(fromDay)} لحد النهارده`}>
+  <Fragment slot="actions">
+    {
+      ranges.map((days) => (
+        <a class:list={['btn', 'btn--sm', { 'btn--primary': days === span }]} href={`/gym/reports?days=${days}`}>
+          آخر {days} يوم
+        </a>
+      ))
+    }
+  </Fragment>
+
+  <div class="stats">
+    <p class="stat"><span class="stat__icon"><Icon name="wallet" /></span><span><strong>{totals.revenue}</strong><span>المحصّل (ج)</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone="ok"><Icon name="plus" /></span><span><strong>{totals.sold}</strong><span>اشتراك اتباع</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="users" /></span><span><strong>{totals.joined}</strong><span>عضو جديد</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="check" /></span><span><strong>{totals.visits}</strong><span>حضور</span></span></p>
+  </div>
+
+  <section class="card" aria-labelledby="chart-title">
+    <h2 id="chart-title" class="card__title"><Icon name="chart" />الحضور في آخر 14 يوم</h2>
+    <div class="bars" role="img" aria-label={`الحضور اليومي في آخر 14 يوم، أعلى يوم فيه ${tallest} عضو`}>
+      {
+        chartDays.map((entry) => (
+          <div class="bars__col">
+            <span class="bars__value">{entry.visits || ''}</span>
+            <span class="bars__bar" data-empty={entry.visits === 0 ? '' : undefined} style={`height: ${(entry.visits / tallest) * 100}%`} />
+            <span class="bars__label">{formatShortDay(entry.day).split(' ')[0]}</span>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="plans-title">
+    <h2 id="plans-title" class="card__title"><Icon name="wallet" />الاشتراكات اللي اتباعت</h2>
+    {
+      report.plans.length === 0 ? (
+        <p class="muted">مفيش اشتراكات اتباعت في الفترة دي.</p>
+      ) : (
+        <ul class="split">
+          {report.plans.map((plan) => (
+            <li class="stack stack--tight">
+              <div class="row row--spread">
+                <strong>{plan.plan_name}</strong>
+                <span class="muted small">{plan.sold} مرة · {plan.revenue} ج</span>
+              </div>
+              <div class="meter"><span style={`width: ${(plan.sold / bestPlan) * 100}%`} /></div>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+    <p class="hint">المحصّل هو اللي اتدفع فعلاً في الفترة دي، مش سعر الاشتراكات.</p>
+  </section>
+</Gym>

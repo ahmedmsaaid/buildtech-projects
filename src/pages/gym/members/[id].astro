@@ -1,0 +1,186 @@
+---
+/** One member: where their subscription stands, renewing it, what they paid, and when they came in. */
+import Icon from '../../../components/Icon.astro';
+import Gym from '../../../layouts/Gym.astro';
+import { checkIn, daysLeft, getMember, getMemberships, getMemberVisits, getPlans, standingLabels, standingOf, standingTone, subscribe, updateMember } from '../../../lib/gyms';
+import { addDays, formatDay, formatShortDay, nowIn } from '../../../lib/time';
+import { text, whatsappNumber, wholeNumber } from '../../../lib/validate';
+
+const { gym } = Astro.locals;
+const today = nowIn(gym.timezone).day;
+let member = await getMember(gym.id, Astro.params.id ?? '');
+if (!member) return Astro.redirect('/gym/members');
+
+const here = `/gym/members/${member.id}`;
+const problems: string[] = [];
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = text(form, '_action', 20);
+
+  if (action === 'renew') {
+    const paidText = text(form, 'paid', 8);
+    const paid = paidText === '' ? null : wholeNumber(form, 'paid', 0, 1_000_000);
+    if (paidText !== '' && paid === null) problems.push('المبلغ المدفوع لازم يكون رقم.');
+    else if (!(await subscribe(gym.id, member, text(form, 'plan', 40), paid, today))) problems.push('اختار اشتراك من القايمة.');
+    else return Astro.redirect(`${here}?saved`);
+  }
+
+  if (action === 'details') {
+    const name = text(form, 'name', 80);
+    if (name.length < 3) problems.push('اكتب اسم العضو.');
+    else {
+      await updateMember(gym.id, member.id, { name, note: text(form, 'note', 1000) });
+      return Astro.redirect(`${here}?saved`);
+    }
+  }
+
+  if (action === 'checkin') {
+    const result = await checkIn(gym.id, member, today);
+    if (result.ok) return Astro.redirect(`/gym?in=${member.id}${result.repeated ? '&again' : ''}`);
+    problems.push('اشتراكه مش ساري، فمش هينفع يتسجّل حضوره. جدّد الاشتراك الأول.');
+  }
+  member = (await getMember(gym.id, member.id)) ?? member;
+}
+
+// One after the other: the database connection serves a few queries at a time.
+const plans = await getPlans(gym.id);
+const memberships = await getMemberships(gym.id, member.id);
+const visits = await getMemberVisits(gym.id, member.id, addDays(today, -59));
+
+const standing = standingOf(member, today);
+const left = daysLeft(member, today);
+const totalPaid = memberships.reduce((sum, membership) => sum + membership.paid, 0);
+const cameToday = visits[0] === today;
+const hello = `https://wa.me/${whatsappNumber(member.phone)}?text=${encodeURIComponent(`أهلاً ${member.name}، معاك ${gym.name}.`)}`;
+---
+
+<Gym title={member.name} subtitle={`عضوية رقم ${member.number} · عضو من ${formatDay(member.joined_on)}`}>
+  <Fragment slot="actions">
+    <span class="badge" data-status={standingTone[standing]}>{standingLabels[standing]}</span>
+    <a class="btn btn--sm btn--ghost" href="/gym/members">كل الأعضاء</a>
+  </Fragment>
+
+  {Astro.url.searchParams.has('saved') && <p class="notice" role="status"><Icon name="check" />اتحفظ.</p>}
+  {
+    problems.length > 0 && (
+      <div class="notice notice--error" role="alert">
+        <Icon name="ban" />
+        <ul>{problems.map((problem) => <li>{problem}</li>)}</ul>
+      </div>
+    )
+  }
+
+  <div class="stats">
+    <p class="stat"><span class="stat__icon" data-tone={left > 7 ? 'ok' : left > 0 ? 'warn' : 'bad'}><Icon name="hourglass" /></span><span><strong>{left}</strong><span>يوم باقي</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="calendar" /></span><span><strong>{member.ends_on ? formatShortDay(member.ends_on) : '·'}</strong><span>ينتهي يوم</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="check" /></span><span><strong>{visits.length}</strong><span>حضور في 60 يوم</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="wallet" /></span><span><strong>{totalPaid}</strong><span>إجمالي المدفوع (ج)</span></span></p>
+  </div>
+
+  <div class="board">
+    <div class="stack">
+      <section class="card" aria-labelledby="subs-title">
+        <h2 id="subs-title" class="card__title"><Icon name="wallet" />الاشتراكات</h2>
+        {
+          memberships.length === 0 ? (
+            <p class="muted">لسه ما اشتركش. اعمله اشتراك من الفورم.</p>
+          ) : (
+            <div class="table-wrap">
+              <table class="cards-on-phone">
+                <thead>
+                  <tr>
+                    <th>الاشتراك</th>
+                    <th>من</th>
+                    <th>لحد</th>
+                    <th>المدفوع</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {memberships.map((membership) => (
+                    <tr>
+                      <td>{membership.plan_name}</td>
+                      <td data-label="من">{formatShortDay(membership.starts_on)}</td>
+                      <td data-label="لحد">{formatShortDay(membership.ends_on)}</td>
+                      <td data-label="المدفوع">
+                        {membership.paid} ج{membership.paid < membership.price && <span class="badge" data-status="arrived">باقي {membership.price - membership.paid}</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        }
+      </section>
+
+      <section class="card" aria-labelledby="came-title">
+        <div class="card__head">
+          <h2 id="came-title" class="card__title"><Icon name="clock" />الحضور</h2>
+          <span class="muted small">آخر 60 يوم</span>
+        </div>
+        {visits.length === 0 ? <p class="muted">ما حضرش في آخر 60 يوم.</p> : <p class="days">{visits.map((day) => <span class="chip">{formatShortDay(day)}</span>)}</p>}
+      </section>
+    </div>
+
+    <div class="board__side stack">
+      <form class="card stack" method="post">
+        <input type="hidden" name="_action" value="renew" />
+        <h2 class="card__title"><Icon name="plus" />{memberships.length === 0 ? 'اشتراك جديد' : 'تجديد الاشتراك'}</h2>
+        {
+          plans.length === 0 ? (
+            <p class="muted small">ضيف اشتراكات من الإعدادات الأول.</p>
+          ) : (
+            <Fragment>
+              <div class="field">
+                <label for="plan">الاشتراك</label>
+                <select id="plan" name="plan" required>
+                  {plans.map((plan) => <option value={plan.id}>{plan.name}{plan.price > 0 && ` · ${plan.price} ج`}</option>)}
+                </select>
+              </div>
+              <div class="field">
+                <label for="paid">المدفوع (ج)</label>
+                <input id="paid" name="paid" type="number" min="0" placeholder="سعر الاشتراك" />
+              </div>
+              <button class="btn btn--primary btn--block" type="submit">سجّل الاشتراك</button>
+              <p class="hint">{left > 0 ? `بيبدأ بعد ما اشتراكه الحالي يخلص يوم ${formatShortDay(member.ends_on!)}، فمش بيخسر أيام.` : 'بيبدأ من النهارده.'}</p>
+            </Fragment>
+          )
+        }
+      </form>
+
+      <section class="card stack">
+        <form method="post">
+          <input type="hidden" name="_action" value="checkin" />
+          <button class="btn btn--block btn--soft" type="submit" disabled={cameToday}><Icon name="check" />{cameToday ? 'مسجّل حضوره النهارده' : 'سجّل حضوره دلوقتي'}</button>
+        </form>
+        <a class="btn btn--block" href={hello} target="_blank" rel="noopener"><Icon name="chat" />كلّمه واتساب</a>
+        <a class="btn btn--block btn--ghost ltr" href={`tel:${member.phone}`}><Icon name="phone" />{member.phone}</a>
+      </section>
+
+      <form class="card stack" method="post">
+        <input type="hidden" name="_action" value="details" />
+        <h2 class="card__title"><Icon name="note" />بيانات العضو</h2>
+        <div class="field">
+          <label for="name">الاسم</label>
+          <input id="name" name="name" type="text" value={member.name} required minlength="3" maxlength="80" />
+        </div>
+        <div class="field">
+          <label for="note">ملاحظات</label>
+          <textarea id="note" name="note" rows="4" maxlength="1000" placeholder="إصابات، هدفه من التمرين، مع أي مدرب...">{member.note}</textarea>
+          <p class="hint">للجيم بس، العضو مش بيشوفها.</p>
+        </div>
+        <button class="btn btn--block" type="submit">حفظ</button>
+      </form>
+    </div>
+  </div>
+</Gym>
+
+<style>
+  .days {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    margin: 0;
+  }
+</style>

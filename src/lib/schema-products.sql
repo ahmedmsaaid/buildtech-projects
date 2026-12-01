@@ -210,3 +210,79 @@ create table if not exists order_items (
 );
 
 create index if not exists order_items_by_order on order_items (order_id);
+
+-- ===========================================================================
+-- Product: gym memberships
+--
+-- Members, the subscriptions they pay for, and the days they came in. Days
+-- are stored as 'YYYY-MM-DD' text in the gym's own timezone, like the rest.
+-- ===========================================================================
+
+-- What makes an account a gym. Shares its id with the account.
+create table if not exists gyms (
+  id text primary key references accounts (id) on delete cascade,
+  address text not null default '',
+  phone text not null default '',
+  whatsapp text not null default '',
+  about text not null default '',
+  map_url text not null default '',
+  -- Opening hours as the gym writes them.
+  hours_note text not null default ''
+);
+
+-- The subscriptions a gym sells.
+create table if not exists gym_plans (
+  id text primary key,
+  gym_id text not null references gyms (id) on delete cascade,
+  name text not null,
+  -- How many days one payment covers.
+  days integer not null check (days between 1 and 730),
+  -- Whole Egyptian pounds. 0 shows no price.
+  price integer not null default 0 check (price >= 0),
+  sort_order integer not null default 0,
+  -- Retired plans stay, so subscriptions sold on them keep their name.
+  is_active boolean not null default true
+);
+
+create table if not exists gym_members (
+  id text primary key,
+  gym_id text not null references gyms (id) on delete cascade,
+  -- A short number the desk and the member say out loud; counts up from 1 in each gym.
+  number integer not null,
+  name text not null,
+  phone text not null,
+  note text not null default '',
+  joined_on text not null check (joined_on ~ '^\d{4}-\d{2}-\d{2}$'),
+  unique (gym_id, number),
+  unique (gym_id, phone)
+);
+
+-- Every subscription a member bought. The one that ends last says until when they may come in.
+create table if not exists gym_memberships (
+  id text primary key,
+  gym_id text not null references gyms (id) on delete cascade,
+  member_id text not null references gym_members (id) on delete cascade,
+  -- Copied when sold, so later changes to the plan do not rewrite history.
+  plan_name text not null,
+  price integer not null default 0,
+  -- What the member actually paid, and the day they paid it.
+  paid integer not null default 0 check (paid >= 0),
+  paid_on text not null check (paid_on ~ '^\d{4}-\d{2}-\d{2}$'),
+  starts_on text not null check (starts_on ~ '^\d{4}-\d{2}-\d{2}$'),
+  ends_on text not null check (ends_on ~ '^\d{4}-\d{2}-\d{2}$'),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists gym_memberships_by_member on gym_memberships (member_id, ends_on desc);
+create index if not exists gym_memberships_by_day on gym_memberships (gym_id, paid_on);
+
+-- One row per member per day they came in, however many times they walked through the door.
+create table if not exists gym_visits (
+  gym_id text not null references gyms (id) on delete cascade,
+  member_id text not null references gym_members (id) on delete cascade,
+  day text not null check (day ~ '^\d{4}-\d{2}-\d{2}$'),
+  at timestamptz not null default now(),
+  primary key (member_id, day)
+);
+
+create index if not exists gym_visits_by_day on gym_visits (gym_id, day);

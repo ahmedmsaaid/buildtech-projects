@@ -10,13 +10,13 @@ import { randomBytes } from 'node:crypto';
 import type { AstroCookies } from 'astro';
 import { hashPassword, startSession } from './auth';
 import { newId, query, queryAll, type Statement } from './db';
-import { barberServices, demoNames, fillClinic, fillRestaurant, type Run } from './demo-data';
+import { barberServices, demoNames, fillClinic, fillGym, fillRestaurant, type Run } from './demo-data';
 import { products } from './products';
 import { addDays, nowIn } from './time';
 
 const TIMEZONE = 'Africa/Cairo';
 /** The color each demo wears, so the four do not look like one product. */
-const DEMO_COLORS: Record<keyof typeof demoNames, string> = { clinic: '#0f766e', barber: '#1d4ed8', restaurant: '#b45309', cafe: '#7c4a1e' };
+const DEMO_COLORS: Record<keyof typeof demoNames, string> = { clinic: '#0f766e', barber: '#1d4ed8', restaurant: '#b45309', cafe: '#7c4a1e', gym: '#b91c1c' };
 /** How long a demo lives. */
 export const DEMO_HOURS = 24;
 /** The most demos kept at once. Beyond this the oldest make room, so demos can never fill the database. */
@@ -81,6 +81,8 @@ export async function startDemo(product: DemoProduct, cookies: AstroCookies): Pr
       team: [contact, 'الأسطى محمود', 'الأسطى علي'],
       note: 'بيحب القصّة قصيرة من الجناب ودرجة 2. دقنه بتتحدد بالموس.',
     });
+  } else if (product === 'gym') {
+    await fillGym(collect, accountId, today);
   } else {
     await fillRestaurant(collect, accountId, today, product === 'cafe' ? 'cafe' : 'restaurant');
   }

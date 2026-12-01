@@ -1,0 +1,150 @@
+---
+/**
+ * A gym's public page: what it is, when it opens, what a subscription costs,
+ * and a way for a member to see how many days they have left.
+ */
+import Icon from '../../../../components/Icon.astro';
+import Base from '../../../../layouts/Base.astro';
+import { daysLeft, findMember, getGymBySlug, getPlans, standingOf } from '../../../../lib/gyms';
+import { bookingLimiter } from '../../../../lib/rate-limit';
+import { themeOf } from '../../../../lib/theme';
+import { formatDay, nowIn } from '../../../../lib/time';
+import { egyptianMobile, whatsappNumber } from '../../../../lib/validate';
+
+const gym = await getGymBySlug(Astro.params.slug ?? '');
+if (!gym) return new Response(null, { status: 404 });
+
+const isSuspended = gym.status === 'suspended';
+const today = nowIn(gym.timezone).day;
+const plans = isSuspended ? [] : await getPlans(gym.id);
+const whatsapp = egyptianMobile(gym.whatsapp);
+const joinLink = (planName: string) =>
+  whatsapp ? `https://wa.me/${whatsappNumber(whatsapp)}?text=${encodeURIComponent(`أهلاً، عايز أشترك في ${gym.name} (${planName}).`)}` : null;
+/** "30 يوم" reads better as "شهر", and so on, when the length is a round one. */
+const lengthOf = (days: number) => (days === 30 ? 'شهر' : days === 90 ? '3 شهور' : days === 180 ? '6 شهور' : days === 365 ? 'سنة' : `${days} يوم`);
+
+// A member looks up their own subscription with their mobile. Only the first
+// name and the dates come back, so a stranger's number reveals very little.
+const asked = Astro.url.searchParams.get('phone');
+const mobile = asked ? egyptianMobile(asked) : null;
+const isLimited = asked !== null && bookingLimiter.isLimited(Astro.clientAddress);
+const member = mobile && !isLimited && !isSuspended ? await findMember(gym.id, mobile) : null;
+const standing = member ? standingOf(member, today) : null;
+const initial = gym.name.trim().charAt(0);
+---
+
+<Base
+  title={gym.name}
+  description={gym.about || `${gym.name}: مواعيد العمل وأسعار الاشتراكات، واعرف باقي كام يوم في اشتراكك.`}
+  theme={themeOf(gym)}
+  isDemo={gym.demo_expires_at !== null}
+>
+  <main class="shell">
+    <header class="hero">
+      <div class="hero__id">
+        <span class="avatar" aria-hidden="true">{initial}</span>
+        <div>
+          <h1>{gym.name}</h1>
+          {gym.hours_note && <p>{gym.hours_note}</p>}
+        </div>
+      </div>
+      <div class="hero__meta">
+        {gym.address && (
+          gym.map_url ? (
+            <a class="chip" href={gym.map_url} target="_blank" rel="noopener"><Icon name="pin" />{gym.address}</a>
+          ) : (
+            <span class="chip"><Icon name="pin" />{gym.address}</span>
+          )
+        )}
+        {gym.phone && <a class="chip ltr" href={`tel:${gym.phone}`}><Icon name="phone" />{gym.phone}</a>}
+      </div>
+    </header>
+
+    {gym.about && <p class="card">{gym.about}</p>}
+
+    {
+      isSuspended ? (
+        <p class="card">الصفحة مش متاحة دلوقتي. كلّم الجيم على التليفون.</p>
+      ) : (
+        <>
+          <section class="card" aria-labelledby="plans-title">
+            <h2 id="plans-title" class="card__title"><Icon name="wallet" />الاشتراكات</h2>
+            {
+              plans.length === 0 ? (
+                <p class="muted">كلّم الجيم عشان تعرف الاشتراكات المتاحة.</p>
+              ) : (
+                <ul class="plans">
+                  {plans.map((plan) => (
+                    <li>
+                      <span class="grow">
+                        <strong>{plan.name}</strong>
+                        <span class="block muted small">{lengthOf(plan.days)}</span>
+                      </span>
+                      {plan.price > 0 && <strong class="plans__price">{plan.price} ج</strong>}
+                      {joinLink(plan.name) && <a class="btn btn--sm btn--primary" href={joinLink(plan.name)} target="_blank" rel="noopener">اشترك</a>}
+                    </li>
+                  ))}
+                </ul>
+              )
+            }
+            {whatsapp && <p class="hint">زرار "اشترك" بيفتح واتساب الجيم برسالة جاهزة. الدفع في الجيم.</p>}
+          </section>
+
+          <section class="card" aria-labelledby="mine-title">
+            <h2 id="mine-title" class="card__title"><Icon name="hourglass" />اشتراكي باقي فيه كام؟</h2>
+            <form class="row" method="get" action="#mine-title">
+              <label class="sr-only" for="phone">رقم موبايلك</label>
+              <input id="phone" class="grow ltr" name="phone" type="tel" value={asked ?? ''} inputmode="tel" placeholder="01xxxxxxxxx" required />
+              <button class="btn btn--primary" type="submit">اعرف</button>
+            </form>
+            {isLimited && <p class="notice notice--error" role="alert" data-stay><Icon name="ban" />محاولات كتير. جرّب تاني بعد شوية.</p>}
+            {asked !== null && !isLimited && !mobile && <p class="notice notice--error" role="alert" data-stay><Icon name="ban" />رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.</p>}
+            {mobile && !isLimited && !member && <p class="notice notice--error" role="status" data-stay><Icon name="ban" />الرقم ده مش مسجّل عندنا. اسأل في الجيم.</p>}
+            {
+              member && standing && (
+                <dl class="facts">
+                  <dt>العضو</dt>
+                  <dd>{member.name.split(' ')[0]} · عضوية رقم {member.number}</dd>
+                  <dt>الاشتراك</dt>
+                  <dd>
+                    {standing === 'none' && 'مفيش اشتراك مسجّل.'}
+                    {standing === 'expired' && `انتهى يوم ${formatDay(member.ends_on!)}.`}
+                    {(standing === 'active' || standing === 'expiring') && `باقي ${daysLeft(member, today)} يوم، لحد ${formatDay(member.ends_on!)}.`}
+                  </dd>
+                </dl>
+              )
+            }
+          </section>
+        </>
+      )
+    }
+
+    <p class="foot">نظام الاشتراكات من BuildTech</p>
+  </main>
+</Base>
+
+<style>
+  .plans {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .plans li {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding-block: var(--s3);
+    border-block-end: 1px solid var(--line);
+  }
+
+  .plans li:last-child {
+    border-block-end: 0;
+  }
+
+  .plans__price {
+    font-size: 1.125rem;
+    white-space: nowrap;
+  }
+</style>

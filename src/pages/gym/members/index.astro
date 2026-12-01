@@ -1,0 +1,143 @@
+---
+/** Every member with where their subscription stands, and the form that adds a new one. */
+import Icon from '../../../components/Icon.astro';
+import Gym from '../../../layouts/Gym.astro';
+import { addMember, daysLeft, getMember, getMembers, getPlans, standingLabels, standingOf, standingTone, subscribe, type Standing } from '../../../lib/gyms';
+import { formatShortDay, nowIn } from '../../../lib/time';
+import { egyptianMobile, text, wholeNumber } from '../../../lib/validate';
+
+const { gym } = Astro.locals;
+const today = nowIn(gym.timezone).day;
+const plans = await getPlans(gym.id);
+
+const problems: string[] = [];
+let typed = { name: '', phone: '', planId: plans[0]?.id ?? '', paid: '' };
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  typed = { name: text(form, 'name', 80), phone: text(form, 'phone', 20), planId: text(form, 'plan', 40), paid: text(form, 'paid', 8) };
+  const mobile = egyptianMobile(typed.phone);
+  const paid = typed.paid === '' ? null : wholeNumber(form, 'paid', 0, 1_000_000);
+
+  if (typed.name.length < 3) problems.push('اكتب اسم العضو.');
+  if (!mobile) problems.push('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.');
+  if (typed.paid !== '' && paid === null) problems.push('المبلغ المدفوع لازم يكون رقم.');
+
+  if (problems.length === 0 && mobile) {
+    const added = await addMember(gym.id, { name: typed.name, phone: mobile }, today);
+    if (!added.ok) problems.push('رقم الموبايل ده مسجّل لعضو تاني.');
+    else {
+      // A plan chosen with the form starts the member's first subscription today.
+      const member = typed.planId ? await getMember(gym.id, added.id) : null;
+      if (member) await subscribe(gym.id, member, typed.planId, paid, today);
+      return Astro.redirect(`/gym/members/${added.id}?saved`);
+    }
+  }
+}
+
+const search = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 60);
+const filter = Astro.url.searchParams.get('standing') ?? '';
+const members = (await getMembers(gym.id, search)).map((member) => ({ member, standing: standingOf(member, today) }));
+const shown = filter ? members.filter((entry) => entry.standing === filter) : members;
+const countOf = (standing: Standing) => members.filter((entry) => entry.standing === standing).length;
+const standings: Standing[] = ['active', 'expiring', 'expired', 'none'];
+/** A link to this page that keeps the search. */
+const link = (standing: string) => {
+  const params = new URLSearchParams(Object.entries({ q: search, standing }).filter(([, value]) => value));
+  return `/gym/members${params.size ? `?${params}` : ''}`;
+};
+const withoutSearch = filter ? `/gym/members?standing=${filter}` : '/gym/members';
+---
+
+<Gym title="الأعضاء" subtitle={`${members.length} عضو${search ? ' في نتيجة البحث' : ''}`}>
+  {
+    problems.length > 0 && (
+      <div class="notice notice--error" role="alert">
+        <Icon name="ban" />
+        <ul>{problems.map((problem) => <li>{problem}</li>)}</ul>
+      </div>
+    )
+  }
+
+  <form class="row" method="get" role="search">
+    {filter && <input type="hidden" name="standing" value={filter} />}
+    <input class="grow" name="q" type="search" value={search} placeholder="ابحث بالاسم أو الموبايل أو رقم العضوية" aria-label="بحث في الأعضاء" />
+    <button class="btn" type="submit">بحث</button>
+    {search && <a class="btn btn--ghost" href={withoutSearch}>الكل</a>}
+  </form>
+
+  <nav class="row" aria-label="تصفية الأعضاء بحالة الاشتراك">
+    <a class:list={['btn', 'btn--sm', { 'btn--primary': filter === '' }]} href={link('')}>الكل ({members.length})</a>
+    {
+      standings.map((standing) => (
+        <a class:list={['btn', 'btn--sm', { 'btn--primary': filter === standing }]} href={link(standing)}>
+          {standingLabels[standing]} ({countOf(standing)})
+        </a>
+      ))
+    }
+  </nav>
+
+  <div class="board">
+    {
+      shown.length === 0 ? (
+        <p class="card muted">{members.length === 0 && !search ? 'لسه مفيش أعضاء. ضيف أول عضو من الفورم.' : 'مفيش أعضاء بالشكل ده.'}</p>
+      ) : (
+        <div class="card table-wrap">
+          <table class="cards-on-phone">
+            <thead>
+              <tr>
+                <th>العضو</th>
+                <th>الموبايل</th>
+                <th>الاشتراك</th>
+                <th>ينتهي</th>
+                <th>آخر حضور</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(({ member, standing }) => (
+                <tr>
+                  <td>
+                    <a class="person" href={`/gym/members/${member.id}`}>
+                      <span class="avatar avatar--sm" aria-hidden="true">{member.number}</span>
+                      {member.name}
+                    </a>
+                  </td>
+                  <td data-label="الموبايل"><span class="ltr">{member.phone}</span></td>
+                  <td data-label="الاشتراك"><span class="badge" data-status={standingTone[standing]}>{standingLabels[standing]}</span></td>
+                  <td data-label="ينتهي">{member.ends_on ? `${formatShortDay(member.ends_on)}${daysLeft(member, today) > 0 ? ` · باقي ${daysLeft(member, today)} يوم` : ''}` : '·'}</td>
+                  <td data-label="آخر حضور">{member.last_visit ? formatShortDay(member.last_visit) : '·'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+
+    <form class="card board__side stack" method="post" aria-labelledby="add-title">
+      <h2 id="add-title" class="card__title"><Icon name="plus" />عضو جديد</h2>
+      <div class="field">
+        <label for="name">الاسم</label>
+        <input id="name" name="name" type="text" value={typed.name} required minlength="3" maxlength="80" />
+      </div>
+      <div class="field">
+        <label for="phone">رقم الموبايل</label>
+        <input id="phone" class="ltr" name="phone" type="tel" value={typed.phone} inputmode="tel" placeholder="01xxxxxxxxx" required />
+      </div>
+      <div class="field">
+        <label for="plan">الاشتراك</label>
+        <select id="plan" name="plan">
+          {plans.map((plan) => <option value={plan.id} selected={plan.id === typed.planId}>{plan.name}{plan.price > 0 && ` · ${plan.price} ج`}</option>)}
+          <option value="" selected={typed.planId === ''}>من غير اشتراك دلوقتي</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="paid">المدفوع (ج)</label>
+        <input id="paid" name="paid" type="number" value={typed.paid} min="0" placeholder="سعر الاشتراك" />
+        <p class="hint">سيبه فاضي لو دفع سعر الاشتراك كامل.</p>
+      </div>
+      <button class="btn btn--primary btn--block" type="submit">ضيف العضو</button>
+      <p class="hint">العضو بياخد رقم عضوية لوحده، وبيسجّل حضوره بالرقم ده أو بموبايله.</p>
+    </form>
+  </div>
+</Gym>

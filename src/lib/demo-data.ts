@@ -86,6 +86,7 @@ export const demoNames = {
   barber: { name: 'صالون الأسطى', contact: 'الأسطى كريم' },
   restaurant: { name: 'مشويات الحاتي', contact: 'أ. محمود الحاتي' },
   cafe: { name: 'كافيه روقان', contact: 'أ. يوسف منير' },
+  gym: { name: 'باور جيم', contact: 'كابتن هشام' },
 } as const;
 
 /** What a barbershop offers, in place of a clinic's kinds of visit. */
@@ -303,6 +304,74 @@ export async function fillRestaurant(run: Run, accountId: string, today: string,
           line.quantity,
         ]);
       }
+    }
+  }
+}
+
+const gymPlans: [name: string, days: number, price: number][] = [
+  ['شهر', 30, 400],
+  ['3 شهور', 90, 1000],
+  ['6 شهور', 180, 1800],
+  ['سنة', 365, 3200],
+];
+
+const gymNames = [
+  'أحمد سمير', 'محمد عادل', 'كريم حسام', 'عمر شريف', 'يوسف طارق', 'مصطفى جمال', 'علي حسن', 'خالد إبراهيم', 'حسام فتحي', 'إسلام رضا',
+  'مروان وائل', 'زياد أشرف', 'عبد الرحمن نبيل', 'طارق سعيد', 'باسم مجدي', 'شادي كمال', 'رامي فؤاد', 'هاني صلاح', 'سيف الدين عمرو', 'أدهم ياسر',
+  'نور هشام', 'سارة محمود', 'منة الله أحمد', 'ريم خالد', 'دينا شريف', 'هدى مصطفى', 'ياسمين علاء', 'فريدة تامر', 'ملك حازم', 'جنى إيهاب',
+];
+
+/**
+ * Makes an existing account a gym with four subscriptions and thirty
+ * members: most running, a few about to end, a few lapsed, and a month of
+ * attendance, so every screen has something to show.
+ */
+export async function fillGym(run: Run, accountId: string, today: string): Promise<void> {
+  await run(
+    `insert into gyms (id, address, phone, whatsapp, about, hours_note)
+     values ($1, '18 شارع مكرم عبيد، مدينة نصر', '01000000000', '01000000000', $2, 'يومياً من 7 الصبح لـ 12 بالليل')`,
+    [accountId, 'صالة حديد ولياقة بأجهزة حديثة ومدربين معتمدين. فيه صالة للسيدات ومواعيد خاصة.'],
+  );
+  for (const [order, [name, days, price]] of gymPlans.entries()) {
+    await run('insert into gym_plans (id, gym_id, name, days, price, sort_order) values ($1, $2, $3, $4, $5, $6)', [crypto.randomUUID(), accountId, name, days, price, order + 1]);
+  }
+
+  for (const [index, name] of gymNames.entries()) {
+    const memberId = crypto.randomUUID();
+    const [planName, days, price] = gymPlans[pick(index + 3, 3)];
+    // How many days ago they last paid, chosen so the list shows every standing.
+    const paidAgo = index % 10 === 0 ? days + 3 + pick(index, 9) : index % 7 === 0 ? days - 1 - pick(index, 6) : pick(index + 11, Math.max(2, days - 10));
+    const startsOn = addDays(today, -paidAgo);
+    const joinedOn = addDays(startsOn, -pick(index + 5, 3) * days);
+
+    await run('insert into gym_members (id, gym_id, number, name, phone, note, joined_on) values ($1, $2, $3, $4, $5, $6, $7)', [
+      memberId,
+      accountId,
+      index + 1,
+      name,
+      `0100${String(1000000 + index * 7919).slice(0, 7)}`,
+      index === 0 ? 'إصابة قديمة في الكتف اليمين. بيتمرن مع كابتن هشام.' : '',
+      joinedOn,
+    ]);
+    await run(
+      `insert into gym_memberships (id, gym_id, member_id, plan_name, price, paid, paid_on, starts_on, ends_on)
+       values ($1, $2, $3, $4, $5, $6, $7, $7, $8)`,
+      [crypto.randomUUID(), accountId, memberId, planName, price, index % 9 === 4 ? price - 100 : price, startsOn, addDays(startsOn, days - 1)],
+    );
+
+    // They come in about every other day while their subscription runs.
+    for (let ago = Math.min(paidAgo, 30); ago >= 0; ago--) {
+      const day = addDays(today, -ago);
+      if (day > addDays(startsOn, days - 1) || pick(index * 31 + ago, 5) > 2) continue;
+      // Today's visits are only the first few members, so the desk has people left to let in.
+      if (ago === 0 && index > 8) continue;
+      await run("insert into gym_visits (gym_id, member_id, day, at) values ($1, $2, $3, now() - make_interval(days => $4, mins => $5))", [
+        accountId,
+        memberId,
+        day,
+        ago,
+        20 + pick(index + ago, 240),
+      ]);
     }
   }
 }

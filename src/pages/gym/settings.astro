@@ -1,0 +1,157 @@
+---
+/** Gym settings: what visitors see about the place, the subscriptions on sale, and the code members scan to check in. */
+import QRCode from 'qrcode';
+import Icon from '../../components/Icon.astro';
+import Gym from '../../layouts/Gym.astro';
+import { addPlan, getGymById, getPlans, updateGymDetails, updatePlan } from '../../lib/gyms';
+import { text, wholeNumber } from '../../lib/validate';
+
+let { gym } = Astro.locals;
+const problems: string[] = [];
+let saved = Astro.url.searchParams.has('saved');
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = text(form, '_action', 20);
+
+  if (action === 'details') {
+    const name = text(form, 'name', 80);
+    const mapUrl = text(form, 'map_url', 300);
+    if (!name) problems.push('اسم الجيم مطلوب.');
+    if (mapUrl && !/^https:\/\//.test(mapUrl)) problems.push('رابط الخريطة لازم يبدأ بـ https://');
+
+    if (problems.length === 0) {
+      await updateGymDetails(gym.id, {
+        name,
+        address: text(form, 'address', 200),
+        phone: text(form, 'phone', 20),
+        whatsapp: text(form, 'whatsapp', 20),
+        about: text(form, 'about', 500),
+        map_url: mapUrl,
+        hours_note: text(form, 'hours_note', 120),
+      });
+    }
+  }
+
+  if (action === 'plan-add' || action === 'plan-update') {
+    const name = text(form, 'name', 40);
+    const days = wholeNumber(form, 'days', 1, 730);
+    const price = wholeNumber(form, 'price', 0, 1_000_000);
+    if (!name) problems.push('اسم الاشتراك مطلوب.');
+    if (days === null) problems.push('عدد الأيام لازم يكون من 1 لـ 730.');
+    if (price === null) problems.push('السعر لازم يكون رقم. اكتب 0 لو مش عايز تظهر سعر.');
+
+    if (problems.length === 0 && days !== null && price !== null) {
+      if (action === 'plan-add') await addPlan(gym.id, { name, days, price });
+      else await updatePlan(gym.id, text(form, 'id', 40), { name, days, price, is_active: form.has('is_active') });
+    }
+  }
+
+  if (problems.length === 0) return Astro.redirect('/gym/settings?saved');
+  saved = false;
+  gym = (await getGymById(gym.id)) ?? gym;
+}
+
+const plans = await getPlans(gym.id, { includeRetired: true });
+const checkInUrl = new URL(`/${gym.slug}/checkin`, Astro.url).href;
+const checkInCode = await QRCode.toString(checkInUrl, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+---
+
+<Gym title="الإعدادات" subtitle="بيانات الجيم واشتراكاته وكود الحضور">
+  <a slot="actions" class="btn btn--sm btn--soft" href={`/${gym.slug}`} target="_blank" rel="noopener"><Icon name="external" />صفحة الجيم</a>
+
+  {saved && <p class="notice" role="status"><Icon name="check" />اتحفظ.</p>}
+  {
+    problems.length > 0 && (
+      <div class="notice notice--error" role="alert">
+        <Icon name="ban" />
+        <ul>{problems.map((problem) => <li>{problem}</li>)}</ul>
+      </div>
+    )
+  }
+
+  <form class="card no-print" method="post">
+    <input type="hidden" name="_action" value="details" />
+    <h2 class="card__title"><Icon name="dumbbell" />بيانات الجيم</h2>
+    <div class="grid-2">
+      <div class="field">
+        <label for="name">اسم الجيم</label>
+        <input id="name" name="name" type="text" value={gym.name} required maxlength="80" />
+      </div>
+      <div class="field">
+        <label for="hours_note">مواعيد العمل</label>
+        <input id="hours_note" name="hours_note" type="text" value={gym.hours_note} maxlength="120" placeholder="يومياً من 7 الصبح لـ 12 بالليل" />
+      </div>
+      <div class="field">
+        <label for="phone">تليفون الجيم</label>
+        <input id="phone" class="ltr" name="phone" type="tel" value={gym.phone} maxlength="20" />
+      </div>
+      <div class="field">
+        <label for="whatsapp">واتساب الجيم</label>
+        <input id="whatsapp" class="ltr" name="whatsapp" type="tel" value={gym.whatsapp} maxlength="20" />
+        <p class="hint">اللي عايز يشترك بيكلمك عليه من صفحة الجيم.</p>
+      </div>
+      <div class="field">
+        <label for="address">العنوان</label>
+        <input id="address" name="address" type="text" value={gym.address} maxlength="200" />
+      </div>
+      <div class="field">
+        <label for="map_url">رابط الموقع على خرائط جوجل</label>
+        <input id="map_url" class="ltr" name="map_url" type="url" value={gym.map_url} maxlength="300" placeholder="https://maps.app.goo.gl/..." />
+      </div>
+    </div>
+    <div class="field">
+      <label for="about">نبذة عن الجيم</label>
+      <textarea id="about" name="about" rows="3" maxlength="500">{gym.about}</textarea>
+      <p class="hint">سطرين بيظهروا فوق صفحة الجيم: الأجهزة، المدربين، الصالات.</p>
+    </div>
+    <div><button class="btn btn--primary" type="submit">حفظ البيانات</button></div>
+  </form>
+
+  <div class="grid-2">
+    <section class="card no-print" aria-labelledby="plans-title">
+      <h2 id="plans-title" class="card__title"><Icon name="wallet" />الاشتراكات والأسعار</h2>
+      {
+        plans.map((plan) => (
+          <form class="row" method="post">
+            <input type="hidden" name="_action" value="plan-update" />
+            <input type="hidden" name="id" value={plan.id} />
+            <input class="grow" name="name" type="text" value={plan.name} aria-label="اسم الاشتراك" required maxlength="40" />
+            <input class="auto" name="days" type="number" value={plan.days} min="1" max="730" aria-label="عدد الأيام" required />
+            <input class="auto" name="price" type="number" value={plan.price} min="0" aria-label="السعر بالجنيه" required />
+            <label class="row small">
+              <input type="checkbox" name="is_active" checked={plan.is_active} />
+              متاح
+            </label>
+            <button class="btn btn--sm" type="submit">حفظ</button>
+          </form>
+        ))
+      }
+      <form class="row" method="post">
+        <input type="hidden" name="_action" value="plan-add" />
+        <input class="grow" name="name" type="text" placeholder="اشتراك جديد، مثال: 6 شهور" aria-label="اسم الاشتراك الجديد" required maxlength="40" />
+        <input class="auto" name="days" type="number" placeholder="أيام" min="1" max="730" aria-label="عدد أيام الاشتراك الجديد" required />
+        <input class="auto" name="price" type="number" placeholder="السعر" min="0" aria-label="سعر الاشتراك الجديد" required />
+        <button class="btn btn--sm btn--primary" type="submit">إضافة</button>
+      </form>
+      <p class="hint">الخانات بالترتيب: الاسم، عدد الأيام اللي الاشتراك بيغطيها، السعر بالجنيه. تعديل اشتراك ما بيغيّرش اللي اتباع قبل كده.</p>
+    </section>
+
+    <section class="card" aria-labelledby="code-title">
+      <div class="card__head">
+        <h2 id="code-title" class="card__title"><Icon name="check" />كود الحضور</h2>
+        <button class="btn btn--sm no-print" type="button" data-print><Icon name="printer" />اطبع</button>
+      </div>
+      <div class="qr">
+        <strong>سجّل حضورك</strong>
+        <Fragment set:html={checkInCode} />
+        <span class="small">امسح الكود واكتب رقم موبايلك · {gym.name}</span>
+      </div>
+      <p class="hint no-print">اطبعه وعلّقه عند الباب. العضو يمسحه بموبايله ويكتب رقمه، وحضوره يتسجّل لوحده لو اشتراكه ساري.</p>
+    </section>
+  </div>
+</Gym>
+
+<script>
+  document.querySelector('[data-print]')?.addEventListener('click', () => window.print());
+</script>

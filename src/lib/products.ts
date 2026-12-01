@@ -4,12 +4,13 @@
  * adding one entry (and that product's own tables and pages), not editing
  * the dashboard.
  *
- * There are two systems underneath, and several products on each: clinics
- * and barbershops take bookings; restaurants and cafés take orders from a
- * menu. Products on the same system share its pages and tables and differ
- * in their words (words.ts) and in what a new customer starts with.
+ * Some systems carry several products: clinics and barbershops take bookings;
+ * restaurants and cafés take orders from a menu. Products on the same system
+ * share its pages and tables and differ in their words (words.ts) and in what
+ * a new customer starts with. A gym is a system of its own.
  */
 import { getClinicById, getClinicUsage, setUpClinic } from './clinics';
+import { getGymById, getGymUsage, setUpGym } from './gyms';
 import { getRestaurantById, getRestaurantUsage, setUpRestaurant } from './restaurants';
 
 export interface Product {
@@ -18,11 +19,11 @@ export interface Product {
   customer: string;
   customers: string;
   /** Icon name from components/Icon.astro. */
-  icon: 'pulse' | 'building' | 'scissors' | 'cup';
+  icon: 'pulse' | 'building' | 'scissors' | 'cup' | 'dumbbell';
   /** Where a customer's staff work. Everyone signs in at /login and is sent here. */
   dashboardPath: string;
   /** Which public pages show this product's customers: the folder under pages/site. */
-  pages: 'clinic' | 'restaurant';
+  pages: 'clinic' | 'restaurant' | 'gym';
   /** What the customer's public page is called, for buttons that open it. */
   publicPage: string;
   /** Puts what this product's dashboard pages need on the request (see env.d.ts). */
@@ -125,6 +126,30 @@ export const products: Record<string, Product> = {
     icon: 'cup',
     setupFields: [{ name: 'cuisine', label: 'نوع الكافيه' }],
   }),
+};
+
+products.gym = {
+  key: 'gym',
+  customer: 'جيم',
+  customers: 'الجيمات',
+  icon: 'dumbbell',
+  dashboardPath: '/gym',
+  pages: 'gym',
+  publicPage: 'صفحة الجيم',
+  load: async (locals, accountId) => {
+    const gym = await getGymById(accountId);
+    if (gym) locals.gym = gym;
+  },
+  setupFields: [],
+  setUp: (accountId, _answers, contactPhone) => setUpGym(accountId, contactPhone),
+  usage: getGymUsage,
+  tables: [
+    { name: 'gyms', where: 'id = $1' },
+    { name: 'gym_plans', where: 'gym_id = $1' },
+    { name: 'gym_members', where: 'gym_id = $1' },
+    { name: 'gym_memberships', where: 'gym_id = $1' },
+    { name: 'gym_visits', where: 'gym_id = $1' },
+  ],
 };
 
 export const productList = Object.values(products);

@@ -1,0 +1,24 @@
+---
+/** Appearance of the gym's public page and this dashboard. */
+import AppearanceEditor from '../../components/AppearanceEditor.astro';
+import Icon from '../../components/Icon.astro';
+import Gym from '../../layouts/Gym.astro';
+import { saveAppearance } from '../../lib/theme';
+
+const { gym } = Astro.locals;
+let problem: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  problem = await saveAppearance(gym.id, await Astro.request.formData());
+  if (!problem) return Astro.redirect('/gym/appearance?saved');
+}
+---
+
+<Gym title="المظهر" subtitle="شكل صفحة الجيم واللوحة: الألوان والخط والأشكال">
+  <a slot="actions" class="btn btn--sm btn--soft" href={`/${gym.slug}`} target="_blank" rel="noopener"><Icon name="external" />افتح صفحة الجيم</a>
+
+  {Astro.url.searchParams.has('saved') && <p class="notice" role="status"><Icon name="check" />الشكل اتحفظ واتطبّق على صفحة الجيم واللوحة.</p>}
+  {problem && <p class="notice notice--error" role="alert"><Icon name="ban" />{problem}</p>}
+
+  <AppearanceEditor account={gym} publicPage="صفحة الجيم" />
+</Gym>

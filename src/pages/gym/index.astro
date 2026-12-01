@@ -1,0 +1,145 @@
+---
+/**
+ * The front desk's day: letting members in by number or mobile, who has come
+ * so far, and whose subscription is about to end.
+ */
+import Icon from '../../components/Icon.astro';
+import Gym from '../../layouts/Gym.astro';
+import { checkIn, daysLeft, findMember, getGymReport, getMembers, getVisitsOn, standingOf } from '../../lib/gyms';
+import { formatDay, formatMoment, formatShortDay, nowIn } from '../../lib/time';
+import { text, whatsappNumber } from '../../lib/validate';
+
+const { gym } = Astro.locals;
+const today = nowIn(gym.timezone).day;
+
+let typed = '';
+let problem: string | null = null;
+/** Set after a successful check-in, so the page can say who walked in. */
+const entered = Astro.url.searchParams.get('in');
+const repeated = Astro.url.searchParams.has('again');
+
+if (Astro.request.method === 'POST') {
+  typed = text(await Astro.request.formData(), 'who', 20);
+  const member = await findMember(gym.id, typed);
+  if (!member) problem = 'مفيش عضو بالرقم ده. اكتب رقم العضوية أو رقم الموبايل كامل.';
+  else {
+    const result = await checkIn(gym.id, member, today);
+    if (result.ok) return Astro.redirect(`/gym?in=${member.id}${result.repeated ? '&again' : ''}`);
+    problem =
+      result.reason === 'none'
+        ? `${member.name} ملوش اشتراك. اعمله اشتراك من صفحته الأول.`
+        : `اشتراك ${member.name} انتهى يوم ${formatDay(member.ends_on!)}. جدّده من صفحته عشان يدخل.`;
+  }
+}
+
+// One after the other: the database connection serves a few queries at a time.
+const members = await getMembers(gym.id);
+const visits = await getVisitsOn(gym.id, today);
+const month = await getGymReport(gym.id, `${today.slice(0, 8)}01`, today);
+
+const withStanding = members.map((member) => ({ member, standing: standingOf(member, today) }));
+const running = withStanding.filter((entry) => entry.standing === 'active' || entry.standing === 'expiring');
+const expiring = withStanding.filter((entry) => entry.standing === 'expiring');
+// Ended in the last two weeks: still worth a message before they are gone for good.
+const lapsed = withStanding.filter((entry) => entry.standing === 'expired' && entry.member.ends_on! >= formatLapse(today));
+const enteredMember = entered ? members.find((member) => member.id === entered) : undefined;
+
+function formatLapse(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 14);
+  return date.toISOString().slice(0, 10);
+}
+
+function renewLink(name: string, phone: string, endsOn: string, ended: boolean): string {
+  const message = ended
+    ? `أهلاً ${name}، اشتراكك في ${gym.name} انتهى يوم ${formatDay(endsOn)}. مستنيينك تجدّد وترجع تتمرن معانا.`
+    : `أهلاً ${name}، اشتراكك في ${gym.name} بينتهي يوم ${formatDay(endsOn)}. جدّد بدري عشان ما يفوتكش يوم تمرين.`;
+  return `https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(message)}`;
+}
+---
+
+<Gym title="النهارده" subtitle={formatDay(today)}>
+  <a slot="actions" class="btn btn--sm btn--primary" href="/gym/members#add-title"><Icon name="plus" />عضو جديد</a>
+
+  {
+    enteredMember && (
+      <p class="notice" role="status">
+        <Icon name="check" />
+        {repeated ? `${enteredMember.name} مسجّل حضوره النهارده قبل كده.` : `اتسجّل حضور ${enteredMember.name}.`} باقي في اشتراكه {daysLeft(enteredMember, today)} يوم.
+      </p>
+    )
+  }
+  {problem && <p class="notice notice--error" role="alert"><Icon name="ban" />{problem}</p>}
+
+  <section class="card" aria-labelledby="in-title">
+    <h2 id="in-title" class="card__title"><Icon name="check" />تسجيل حضور</h2>
+    <form class="row" method="post">
+      <label class="sr-only" for="who">رقم العضوية أو الموبايل</label>
+      <input id="who" class="grow ltr" name="who" type="text" value={typed} inputmode="numeric" placeholder="رقم العضوية أو الموبايل" autocomplete="off" required autofocus />
+      <button class="btn btn--primary" type="submit">دخّله</button>
+    </form>
+    <p class="hint">اللي اشتراكه منتهي مش بيتسجّل حضوره، وبيظهرلك تاريخ انتهاء اشتراكه.</p>
+  </section>
+
+  <div class="stats">
+    <p class="stat"><span class="stat__icon" data-tone="ok"><Icon name="check" /></span><span><strong>{visits.length}</strong><span>حضروا النهارده</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="users" /></span><span><strong>{running.length}</strong><span>اشتراك ساري</span></span></p>
+    <p class="stat"><span class="stat__icon" data-tone="warn"><Icon name="hourglass" /></span><span><strong>{expiring.length}</strong><span>ينتهي خلال أسبوع</span></span></p>
+    <p class="stat"><span class="stat__icon"><Icon name="wallet" /></span><span><strong>{month.totals.revenue}</strong><span>محصّل الشهر ده (ج)</span></span></p>
+  </div>
+
+  <div class="board">
+    <section class="card" aria-labelledby="renew-title">
+      <div class="card__head">
+        <h2 id="renew-title" class="card__title"><Icon name="hourglass" />محتاجين تجديد</h2>
+        <span class="muted small">{expiring.length + lapsed.length} عضو</span>
+      </div>
+      {
+        expiring.length + lapsed.length === 0 ? (
+          <p class="muted">مفيش اشتراكات قرّبت تنتهي. اللي فاضله أسبوع أو أقل هيظهر هنا.</p>
+        ) : (
+          <ul class="queue">
+            {[...expiring, ...lapsed].map(({ member, standing }) => (
+              <li>
+                <span class="grow">
+                  <a href={`/gym/members/${member.id}`}><strong>{member.name}</strong></a>
+                  <span class="block muted small">
+                    {standing === 'expired' ? `انتهى ${formatShortDay(member.ends_on!)}` : `باقي ${daysLeft(member, today)} يوم · ينتهي ${formatShortDay(member.ends_on!)}`}
+                  </span>
+                </span>
+                <span class="badge" data-status={standing === 'expired' ? 'no_show' : 'arrived'}>{standing === 'expired' ? 'منتهي' : 'قرّب'}</span>
+                <a class="btn btn--sm btn--soft" href={renewLink(member.name, member.phone, member.ends_on!, standing === 'expired')} target="_blank" rel="noopener">
+                  <Icon name="chat" />فكّره
+                </a>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </section>
+
+    <section class="card board__side" aria-labelledby="visits-title">
+      <div class="card__head">
+        <h2 id="visits-title" class="card__title"><Icon name="clock" />حضور النهارده</h2>
+        <span class="badge" data-status="done">{visits.length}</span>
+      </div>
+      {
+        visits.length === 0 ? (
+          <p class="muted small">لسه محدش سجّل حضوره النهارده.</p>
+        ) : (
+          <ul class="queue">
+            {visits.map((visit) => (
+              <li>
+                <span class="queue__place">{visit.number}</span>
+                <span class="grow">
+                  <a href={`/gym/members/${visit.member_id}`}>{visit.name}</a>
+                  <span class="block muted small">{formatMoment(visit.at, gym.timezone)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </section>
+  </div>
+</Gym>
