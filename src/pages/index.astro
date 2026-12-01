@@ -39,7 +39,10 @@ const products = [
 ] as const;
 
 // The owner sets these from the dashboard (see lib/site.ts).
-const [settings, banners, plansByProduct, trialDays] = await Promise.all([getSiteSettings(), getBanners(), getPlansByProduct(), getTrialDays()]);
+const [settings, banners, plansByProduct] = await Promise.all([getSiteSettings(), getBanners(), getPlansByProduct()]);
+// Asked after the others, not with them: the database connection serves three queries at a time (see db.ts),
+// and a fourth sent alongside made this page hang.
+const trialDays = await getTrialDays();
 const look = `--green: ${settings.accent}; --on-green: ${readableOn(settings.accent)}`;
 /** Only links to this site or to a web address are followed; anything else is dropped. */
 const safeLink = (url: string) => (/^(https?:\/\/|\/|#)/.test(url) ? url : null);
