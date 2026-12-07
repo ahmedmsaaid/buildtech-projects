@@ -19,7 +19,7 @@ import {
   updateStaff,
 } from '../../lib/clinics';
 import { formatDay, fromTimeInput, isDay, nowIn, toTimeInput, weekdayNames } from '../../lib/time';
-import { text, wholeNumber } from '../../lib/validate';
+import { optionalMobile, phoneProblem, placePhone, text, wholeNumber, whatsappProblem } from '../../lib/validate';
 
 let { clinic } = Astro.locals;
 const w = wordsForBooking(clinic.product);
@@ -37,21 +37,25 @@ if (Astro.request.method === 'POST') {
     const cancelHours = wholeNumber(form, 'cancel_hours', 0, 72);
     const name = text(form, 'name', 80);
     const mapUrl = text(form, 'map_url', 300);
+    const phone = placePhone(text(form, 'phone', 20));
+    const whatsapp = optionalMobile(text(form, 'whatsapp', 20));
 
     if (!name) problems.push(`اسم ${w.place} مطلوب.`);
     if (slotMinutes === null) problems.push('مدة الميعاد لازم تكون من 5 لـ 240 دقيقة.');
     if (bookingDays === null) problems.push('أيام الحجز المتاحة لازم تكون من 1 لـ 90.');
     if (cancelHours === null) problems.push('مهلة الإلغاء لازم تكون من 0 لـ 72 ساعة.');
     if (mapUrl && !/^https:\/\//.test(mapUrl)) problems.push('رابط الخريطة لازم يبدأ بـ https://');
+    if (phone === null) problems.push(phoneProblem);
+    if (whatsapp === null) problems.push(whatsappProblem);
 
-    if (problems.length === 0 && slotMinutes !== null && bookingDays !== null && cancelHours !== null) {
+    if (problems.length === 0 && slotMinutes !== null && bookingDays !== null && cancelHours !== null && phone !== null && whatsapp !== null) {
       await updateClinicDetails(clinic.id, {
         name,
         specialty: text(form, 'specialty', 80),
         doctor_name: text(form, 'doctor_name', 80),
         address: text(form, 'address', 200),
-        phone: text(form, 'phone', 20),
-        whatsapp: text(form, 'whatsapp', 20),
+        phone,
+        whatsapp,
         about: text(form, 'about', 500),
         map_url: mapUrl,
         slot_minutes: slotMinutes,

@@ -7,7 +7,7 @@
  */
 import Icon from '../../../../components/Icon.astro';
 import Base from '../../../../layouts/Base.astro';
-import { bookingLimiter } from '../../../../lib/rate-limit';
+import { bookingLimiter, visitorKey } from '../../../../lib/rate-limit';
 import { getCatalogue, getStoreBySlug, placeStoreOrder } from '../../../../lib/stores';
 import { themeOf } from '../../../../lib/theme';
 import { egyptianMobile, text } from '../../../../lib/validate';
@@ -36,7 +36,7 @@ if (Astro.request.method === 'POST' && canOrder) {
   if (typed.name.length < 3) problems.push('اكتب اسمك.');
   if (!mobile) problems.push('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.');
   if (typed.address.length < 5) problems.push('اكتب عنوان التوصيل.');
-  if (!isBot && bookingLimiter.isLimited(Astro.clientAddress)) problems.push('محاولات كتير في وقت قصير. جرّب تاني بعد شوية.');
+  if (!isBot && bookingLimiter.isLimited(visitorKey(store.id, Astro.clientAddress))) problems.push('محاولات كتير في وقت قصير. جرّب تاني بعد شوية.');
 
   if (problems.length === 0 && mobile && !isBot) {
     const result = await placeStoreOrder(store, { customerName: typed.name, customerPhone: mobile, address: typed.address, note: typed.note, quantities });

@@ -17,8 +17,6 @@ export interface BookingWords {
   toPlace: string;
   /** "The place is closed", agreeing in gender: العيادة مقفولة. */
   placeClosed: string;
-  /** "The place will remind you": العيادة هتفكّرك. */
-  placeReminds: string;
   /** What the settings page is about, agreeing in gender. */
   settingsSubtitle: string;
   /** The person who books, with "the" and without: المريض / مريض. */
@@ -53,7 +51,6 @@ const bookingWords: Record<string, BookingWords> = {
     place: 'العيادة',
     toPlace: 'للعيادة',
     placeClosed: 'العيادة مقفولة',
-    placeReminds: 'العيادة هتفكّرك',
     settingsSubtitle: 'بيانات العيادة ومواعيدها وأسعارها',
     client: 'المريض',
     client1: 'مريض',
@@ -77,7 +74,6 @@ const bookingWords: Record<string, BookingWords> = {
     place: 'الصالون',
     toPlace: 'للصالون',
     placeClosed: 'الصالون مقفول',
-    placeReminds: 'الصالون هيفكّرك',
     settingsSubtitle: 'بيانات الصالون ومواعيده وأسعاره',
     client: 'العميل',
     client1: 'عميل',

@@ -9,7 +9,7 @@ import { themeOf } from '../../../../lib/theme';
 import { bookAppointment, getBookableDays, getSlots } from '../../../../lib/appointments';
 import { getClinicBySlug, getServices, getStaff, getWorkingWeek } from '../../../../lib/clinics';
 import { wordsForBooking } from '../../../../lib/words';
-import { bookingLimiter } from '../../../../lib/rate-limit';
+import { bookingLimiter, visitorKey } from '../../../../lib/rate-limit';
 import { formatDay, formatMinute, formatShortDay, nowIn, periodNames, periodOf, weekdayNames, weekdayOf } from '../../../../lib/time';
 import { egyptianMobile, text } from '../../../../lib/validate';
 
@@ -47,7 +47,7 @@ if (Astro.request.method === 'POST' && !isSuspended) {
   if (typed.name.length < 3) problems.push('اكتب اسمك ثلاثي أو ثنائي.');
   if (!mobile) problems.push('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.');
   if (typed.minute < 0) problems.push('اختار ساعة الميعاد.');
-  if (!isBot && bookingLimiter.isLimited(Astro.clientAddress)) problems.push('محاولات كتير في وقت قصير. جرّب تاني بعد شوية.');
+  if (!isBot && bookingLimiter.isLimited(visitorKey(clinic.id, Astro.clientAddress))) problems.push('محاولات كتير في وقت قصير. جرّب تاني بعد شوية.');
 
   if (problems.length === 0 && mobile && !isBot) {
     const result = await bookAppointment(clinic, {
@@ -273,7 +273,7 @@ const initial = (clinic.doctor_name.replace(/^د\.?\s*/, '') || clinic.name).tri
                 أكّد الحجز
               </button>
               <p class="hint">
-                {w.placeReminds} بالميعاد على رقمك.
+                بعد الحجز تقدر تضيف الميعاد لتقويم موبايلك عشان يفكّرك.
                 {clinic.cancel_hours > 0 ? ` تقدر تلغي لحد ${clinic.cancel_hours} ساعة قبل الميعاد.` : ' تقدر تلغي في أي وقت قبل الميعاد.'}
               </p>
             </section>

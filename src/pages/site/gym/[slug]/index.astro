@@ -6,7 +6,7 @@
 import Icon from '../../../../components/Icon.astro';
 import Base from '../../../../layouts/Base.astro';
 import { daysLeft, findMember, getGymBySlug, getPlans, standingOf } from '../../../../lib/gyms';
-import { bookingLimiter } from '../../../../lib/rate-limit';
+import { lookupLimiter, visitorKey } from '../../../../lib/rate-limit';
 import { themeOf } from '../../../../lib/theme';
 import { formatDay, nowIn } from '../../../../lib/time';
 import { egyptianMobile, whatsappNumber } from '../../../../lib/validate';
@@ -23,11 +23,12 @@ const joinLink = (planName: string) =>
 /** "30 يوم" reads better as "شهر", and so on, when the length is a round one. */
 const lengthOf = (days: number) => (days === 30 ? 'شهر' : days === 90 ? '3 شهور' : days === 180 ? '6 شهور' : days === 365 ? 'سنة' : `${days} يوم`);
 
-// A member looks up their own subscription with their mobile. Only the first
-// name and the dates come back, so a stranger's number reveals very little.
+// A member looks up their own subscription with their mobile. Only the
+// membership number and the dates come back, never a name, so typing a
+// stranger's number says nothing about who they are.
 const asked = Astro.url.searchParams.get('phone');
 const mobile = asked ? egyptianMobile(asked) : null;
-const isLimited = asked !== null && bookingLimiter.isLimited(Astro.clientAddress);
+const isLimited = asked !== null && lookupLimiter.isLimited(visitorKey(gym.id, Astro.clientAddress));
 const member = mobile && !isLimited && !isSuspended ? await findMember(gym.id, mobile) : null;
 const standing = member ? standingOf(member, today) : null;
 const initial = gym.name.trim().charAt(0);
@@ -103,8 +104,8 @@ const initial = gym.name.trim().charAt(0);
             {
               member && standing && (
                 <dl class="facts">
-                  <dt>العضو</dt>
-                  <dd>{member.name.split(' ')[0]} · عضوية رقم {member.number}</dd>
+                  <dt>العضوية</dt>
+                  <dd>رقم {member.number}</dd>
                   <dt>الاشتراك</dt>
                   <dd>
                     {standing === 'none' && 'مفيش اشتراك مسجّل.'}

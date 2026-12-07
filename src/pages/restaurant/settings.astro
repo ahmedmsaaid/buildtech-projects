@@ -4,7 +4,7 @@ import Icon from '../../components/Icon.astro';
 import Restaurant from '../../layouts/Restaurant.astro';
 import { getRestaurantById, updateRestaurantDetails } from '../../lib/restaurants';
 import { wordsForOrdering } from '../../lib/words';
-import { text, wholeNumber } from '../../lib/validate';
+import { optionalMobile, phoneProblem, placePhone, text, wholeNumber, whatsappProblem } from '../../lib/validate';
 
 let { restaurant } = Astro.locals;
 const w = wordsForOrdering(restaurant.product);
@@ -17,19 +17,23 @@ if (Astro.request.method === 'POST') {
   const tablesCount = wholeNumber(form, 'tables_count', 0, 200);
   const prepMinutes = wholeNumber(form, 'prep_minutes', 1, 240);
   const mapUrl = text(form, 'map_url', 300);
+  const phone = placePhone(text(form, 'phone', 20));
+  const whatsapp = optionalMobile(text(form, 'whatsapp', 20));
 
   if (!name) problems.push(`اسم ${w.place} مطلوب.`);
   if (tablesCount === null) problems.push('عدد الترابيزات لازم يكون من 0 لـ 200.');
   if (prepMinutes === null) problems.push('وقت التحضير لازم يكون من 1 لـ 240 دقيقة.');
   if (mapUrl && !/^https:\/\//.test(mapUrl)) problems.push('رابط الخريطة لازم يبدأ بـ https://');
+  if (phone === null) problems.push(phoneProblem);
+  if (whatsapp === null) problems.push(whatsappProblem);
 
-  if (problems.length === 0 && tablesCount !== null && prepMinutes !== null) {
+  if (problems.length === 0 && tablesCount !== null && prepMinutes !== null && phone !== null && whatsapp !== null) {
     await updateRestaurantDetails(restaurant.id, {
       name,
       cuisine: text(form, 'cuisine', 80),
       address: text(form, 'address', 200),
-      phone: text(form, 'phone', 20),
-      whatsapp: text(form, 'whatsapp', 20),
+      phone,
+      whatsapp,
       about: text(form, 'about', 500),
       map_url: mapUrl,
       hours_note: text(form, 'hours_note', 80),

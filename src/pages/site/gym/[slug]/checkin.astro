@@ -6,7 +6,7 @@
 import Icon from '../../../../components/Icon.astro';
 import Base from '../../../../layouts/Base.astro';
 import { checkIn, daysLeft, findMember, getGymBySlug } from '../../../../lib/gyms';
-import { bookingLimiter } from '../../../../lib/rate-limit';
+import { checkInDoorLimiter, checkInLimiter, visitorKey } from '../../../../lib/rate-limit';
 import { themeOf } from '../../../../lib/theme';
 import { formatDay, nowIn } from '../../../../lib/time';
 import { egyptianMobile, text } from '../../../../lib/validate';
@@ -23,8 +23,10 @@ if (Astro.request.method === 'POST') {
   typed = text(await Astro.request.formData(), 'phone', 20);
   const mobile = egyptianMobile(typed);
 
-  if (bookingLimiter.isLimited(Astro.clientAddress)) problem = 'محاولات كتير. جرّب تاني بعد شوية.';
+  // Everyone at the door shares one address, so a member is counted by their mobile; see the limiters.
+  if (checkInDoorLimiter.isLimited(visitorKey(gym.id, Astro.clientAddress))) problem = 'محاولات كتير. جرّب تاني بعد شوية.';
   else if (!mobile) problem = 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.';
+  else if (checkInLimiter.isLimited(visitorKey(gym.id, mobile))) problem = 'محاولات كتير بالرقم ده. جرّب تاني بعد شوية.';
   else {
     const member = await findMember(gym.id, mobile);
     if (!member) problem = 'الرقم ده مش مسجّل عندنا. اسأل في الاستقبال.';

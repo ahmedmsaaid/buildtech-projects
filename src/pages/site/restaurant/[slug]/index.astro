@@ -8,7 +8,7 @@
 import Icon from '../../../../components/Icon.astro';
 import Base from '../../../../layouts/Base.astro';
 import { placeOrder } from '../../../../lib/orders';
-import { bookingLimiter } from '../../../../lib/rate-limit';
+import { bookingLimiter, visitorKey } from '../../../../lib/rate-limit';
 import { getMenu, getRestaurantBySlug } from '../../../../lib/restaurants';
 import { wordsForOrdering } from '../../../../lib/words';
 import { themeOf } from '../../../../lib/theme';
@@ -42,7 +42,7 @@ if (Astro.request.method === 'POST' && isOpen) {
   const isBot = text(form, 'website') !== '';
   const mobile = typed.phone ? egyptianMobile(typed.phone) : '';
   if (mobile === null) problems.push('رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.');
-  if (!isBot && bookingLimiter.isLimited(Astro.clientAddress)) problems.push('محاولات كتير في وقت قصير. جرّب تاني بعد شوية.');
+  if (!isBot && bookingLimiter.isLimited(visitorKey(restaurant.id, Astro.clientAddress))) problems.push('محاولات كتير في وقت قصير. جرّب تاني بعد شوية.');
 
   if (problems.length === 0 && mobile !== null && !isBot) {
     const result = await placeOrder(restaurant, { tableNumber: table, customerName: typed.name, customerPhone: mobile, note: typed.note, quantities });

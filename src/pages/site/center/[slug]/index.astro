@@ -6,7 +6,7 @@
 import Icon from '../../../../components/Icon.astro';
 import Base from '../../../../layouts/Base.astro';
 import { formatMonth, getCenterBySlug, getChildren, getDues, getGroups, getStudentAttendance, monthOf } from '../../../../lib/centers';
-import { bookingLimiter } from '../../../../lib/rate-limit';
+import { lookupLimiter, visitorKey } from '../../../../lib/rate-limit';
 import { themeOf } from '../../../../lib/theme';
 import { addDays, formatShortDay, nowIn } from '../../../../lib/time';
 import { egyptianMobile, whatsappNumber } from '../../../../lib/validate';
@@ -26,7 +26,7 @@ const joinLink = (groupName: string) =>
 // Only first names come back, so a stranger's number reveals very little.
 const asked = Astro.url.searchParams.get('phone');
 const mobile = asked ? egyptianMobile(asked) : null;
-const isLimited = asked !== null && bookingLimiter.isLimited(Astro.clientAddress);
+const isLimited = asked !== null && lookupLimiter.isLimited(visitorKey(center.id, Astro.clientAddress));
 const students = mobile && !isLimited && !isSuspended ? await getChildren(center.id, mobile) : [];
 const children = [];
 for (const student of students) {

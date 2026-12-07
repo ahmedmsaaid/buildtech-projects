@@ -3,7 +3,7 @@
 import Icon from '../../components/Icon.astro';
 import Store from '../../layouts/Store.astro';
 import { addCategory, getCatalogue, getStoreById, updateCategory, updateStoreDetails } from '../../lib/stores';
-import { egyptianMobile, text, wholeNumber } from '../../lib/validate';
+import { egyptianMobile, phoneProblem, placePhone, text, wholeNumber } from '../../lib/validate';
 
 let { store } = Astro.locals;
 const problems: string[] = [];
@@ -16,18 +16,20 @@ if (Astro.request.method === 'POST') {
   if (action === 'details') {
     const name = text(form, 'name', 80);
     const mapUrl = text(form, 'map_url', 300);
-    const whatsapp = text(form, 'whatsapp', 20);
+    const whatsapp = egyptianMobile(text(form, 'whatsapp', 20));
+    const phone = placePhone(text(form, 'phone', 20));
     const deliveryFee = wholeNumber(form, 'delivery_fee', 0, 100_000);
     if (!name) problems.push('اسم المتجر مطلوب.');
-    if (!egyptianMobile(whatsapp)) problems.push('رقم الواتساب لازم يكون 11 رقم ويبدأ بـ 01، لأن الطلبات بتتبعت عليه.');
+    if (whatsapp === null) problems.push('رقم الواتساب لازم يكون 11 رقم ويبدأ بـ 01، لأن الطلبات بتتبعت عليه.');
+    if (phone === null) problems.push(phoneProblem);
     if (deliveryFee === null) problems.push('مصاريف التوصيل لازم تكون رقم. اكتب 0 لو مفيش.');
     if (mapUrl && !/^https:\/\//.test(mapUrl)) problems.push('رابط الخريطة لازم يبدأ بـ https://');
 
-    if (problems.length === 0 && deliveryFee !== null) {
+    if (problems.length === 0 && deliveryFee !== null && phone !== null && whatsapp !== null) {
       await updateStoreDetails(store.id, {
         name,
         about: text(form, 'about', 500),
-        phone: text(form, 'phone', 20),
+        phone,
         whatsapp,
         address: text(form, 'address', 200),
         map_url: mapUrl,
