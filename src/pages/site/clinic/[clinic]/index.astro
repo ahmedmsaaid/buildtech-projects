@@ -114,6 +114,9 @@ const initial = (clinic.doctor_name.replace(/^د\.?\s*/, '') || clinic.name).tri
           <Icon name="clock" />
           {isOpenToday ? `النهارده ${formatMinute(todayHours.open_minute)} – ${formatMinute(todayHours.close_minute)}` : 'إجازة النهارده'}
         </span>
+        {clinic.map_url && (
+          <a class="chip" href={clinic.map_url} target="_blank" rel="noopener"><Icon name="pin" />الموقع على الخريطة</a>
+        )}
         {clinic.address && (
           clinic.map_url ? (
             <a class="chip" href={clinic.map_url} target="_blank" rel="noopener"><Icon name="pin" />{clinic.address}</a>

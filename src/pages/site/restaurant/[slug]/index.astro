@@ -83,6 +83,9 @@ const initial = restaurant.name.trim().charAt(0);
       <div class="hero__meta">
         {table !== null && <span class="chip"><Icon name="building" />ترابيزة {table}</span>}
         {restaurant.hours_note && <span class="chip"><Icon name="clock" />{restaurant.hours_note}</span>}
+        {restaurant.map_url && (
+          <a class="chip" href={restaurant.map_url} target="_blank" rel="noopener"><Icon name="pin" />الموقع على الخريطة</a>
+        )}
         {restaurant.address && (
           restaurant.map_url ? (
             <a class="chip" href={restaurant.map_url} target="_blank" rel="noopener"><Icon name="pin" />{restaurant.address}</a>

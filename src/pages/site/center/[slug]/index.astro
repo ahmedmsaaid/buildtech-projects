@@ -54,6 +54,9 @@ for (const student of students) {
         </div>
       </div>
       <div class="hero__meta">
+        {center.map_url && (
+          <a class="chip" href={center.map_url} target="_blank" rel="noopener"><Icon name="pin" />الموقع على الخريطة</a>
+        )}
         {center.address && (
           center.map_url ? (
             <a class="chip" href={center.map_url} target="_blank" rel="noopener"><Icon name="pin" />{center.address}</a>

@@ -50,6 +50,9 @@ const initial = gym.name.trim().charAt(0);
         </div>
       </div>
       <div class="hero__meta">
+        {gym.map_url && (
+          <a class="chip" href={gym.map_url} target="_blank" rel="noopener"><Icon name="pin" />الموقع على الخريطة</a>
+        )}
         {gym.address && (
           gym.map_url ? (
             <a class="chip" href={gym.map_url} target="_blank" rel="noopener"><Icon name="pin" />{gym.address}</a>
