@@ -1,12 +1,14 @@
 ---
 /**
  * The patient's own page for one appointment: the confirmation, the live
- * waiting queue on the day, a calendar file, and cancelling.
+ * waiting queue on the day, an alert when their turn is near, a calendar
+ * file, and cancelling.
  * The address contains the appointment's random id, which is what keeps it
  * private to the person who booked.
  */
 import Icon from '../../../../../components/Icon.astro';
 import Base from '../../../../../layouts/Base.astro';
+import { alertKey, saveAlert } from '../../../../../lib/alerts';
 import { themeOf } from '../../../../../lib/theme';
 import { canPatientCancel, getAppointment, getQueuePosition, setAppointmentStatus } from '../../../../../lib/appointments';
 import { getClinicBySlug } from '../../../../../lib/clinics';
@@ -22,8 +24,16 @@ const w = wordsForBooking(clinic.product);
 const here = `/${clinic.slug}/booked/${appointment.id}`;
 let cancelRefused = false;
 
+const isOpen = appointment.status === 'booked' || appointment.status === 'arrived';
+
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  // The page's own script sends this when the visitor asks to be told their turn is near.
+  if (text(form, '_action', 10) === 'alert') {
+    const kept =
+      isOpen && (await saveAlert(clinic.id, appointment.id, { endpoint: text(form, 'endpoint', 1001), p256dh: text(form, 'p256dh', 201), auth: text(form, 'auth', 201) }));
+    return new Response(null, { status: kept ? 204 : 400 });
+  }
   if (text(form, '_action', 10) === 'cancel') {
     if (canPatientCancel(clinic, appointment)) {
       await setAppointmentStatus(clinic.id, appointment.id, 'cancelled');
@@ -36,6 +46,7 @@ if (Astro.request.method === 'POST') {
 const when = `${formatDay(appointment.day)} · ${formatMinute(appointment.start_minute)}`;
 const isCancelled = appointment.status === 'cancelled';
 const isToday = appointment.day === nowIn(clinic.timezone).day;
+const isPast = appointment.day < nowIn(clinic.timezone).day;
 const isLive = isToday && (appointment.status === 'booked' || appointment.status === 'arrived');
 const queue = isLive ? await getQueuePosition(clinic.id, appointment) : null;
 
@@ -52,12 +63,12 @@ const headline: Record<typeof appointment.status, string> = {
 ---
 
 <Base title={`حجزك · ${clinic.name}`} theme={themeOf(clinic)} isPrivate isDemo={clinic.demo_expires_at !== null}>
-  {/* On the day itself the page reloads by itself, so the queue stays current. */}
-  {isLive && <meta slot="head" http-equiv="refresh" content="45" />}
+  {/* On the day itself the queue stays current: the script below asks again every little while, and without it the page reloads by itself. */}
+  {isLive && <noscript slot="head"><meta http-equiv="refresh" content="45" /></noscript>}
 
   <main class="shell">
-    <article class="ticket">
-      <header class="ticket__top" data-state={isCancelled ? 'cancelled' : 'active'}>
+    <article class="ticket" data-ticket data-id={appointment.id} data-status={appointment.status} data-follow={isLive ? '' : undefined}>
+      <header class="ticket__top" data-state={isCancelled ? 'cancelled' : 'active'} data-live="top">
         <span class="ticket__mark"><Icon name={isCancelled ? 'x' : 'check'} /></span>
         <h1>{headline[appointment.status]}</h1>
         <p class="ticket__when">{when}</p>
@@ -65,6 +76,7 @@ const headline: Record<typeof appointment.status, string> = {
       </header>
 
       <div class="ticket__body">
+        <div class="stack" data-live="queue" data-ahead={queue?.ahead ?? ''}>
         {
           queue && (
             <div class="queue-now" role="status">
@@ -82,6 +94,16 @@ const headline: Record<typeof appointment.status, string> = {
                   </>
                 )}
               </div>
+            </div>
+          )
+        }
+        </div>
+
+        {
+          isOpen && !isPast && (
+            <div class="alert-me" data-alert data-key={alertKey() ?? ''} hidden>
+              <button class="btn btn--primary btn--block" type="button" data-alert-on><Icon name="clock" />نبّهني لما دوري يقرب</button>
+              <p class="notice" data-alert-note hidden></p>
             </div>
           )
         }
@@ -142,3 +164,190 @@ const headline: Record<typeof appointment.status, string> = {
     <p class="foot">نظام الحجز من BuildTech</p>
   </main>
 </Base>
+
+<style>
+  .alert-me {
+    display: grid;
+    gap: var(--s2);
+  }
+
+  .alert-me .notice {
+    margin: 0;
+  }
+
+  .alert-me [hidden] {
+    display: none;
+  }
+
+  /* The queue box pulses when the visitor's turn has just come near. */
+  [data-live='queue'][data-ring] .queue-now {
+    animation: ring 0.6s ease-in-out 4;
+  }
+
+  @keyframes ring {
+    50% {
+      transform: scale(1.03);
+      box-shadow: 0 0 0 0.5rem var(--accent-soft);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-live='queue'][data-ring] .queue-now {
+      animation: none;
+      outline: 3px solid var(--accent);
+    }
+  }
+</style>
+
+<script>
+  // Keeps the queue current without reloading, and tells the visitor when
+  // their turn is near: a notification through the browser where it can send
+  // one, and a sound and a buzz on this page everywhere.
+  const ticket = document.querySelector<HTMLElement>('[data-ticket]');
+  const box = document.querySelector<HTMLElement>('[data-alert]');
+  const NEAR = 2;
+
+  if (ticket) {
+    const flag = `alert:${ticket.dataset.id}`;
+    const remembered = () => {
+      try {
+        return localStorage.getItem(flag) === '1';
+      } catch {
+        return false;
+      }
+    };
+    let isOn = remembered();
+
+    // --- Sound and buzz -----------------------------------------------------
+    // A browser only lets a page make sound after the visitor has touched it,
+    // so the sound is unlocked by the button, and by any later touch.
+    let audio: AudioContext | null = null;
+    const unlock = () => {
+      try {
+        audio ??= new AudioContext();
+        void audio.resume();
+      } catch {
+        // No sound on this browser; the buzz and the notification remain.
+      }
+    };
+    const ring = (times: number) => {
+      navigator.vibrate?.(Array.from({ length: times * 2 - 1 }, (_, index) => (index % 2 === 0 ? 300 : 150)));
+      const region = document.querySelector<HTMLElement>('[data-live="queue"]');
+      if (region) {
+        region.removeAttribute('data-ring');
+        void region.offsetWidth;
+        region.setAttribute('data-ring', '');
+      }
+      if (!audio || audio.state !== 'running') return;
+      for (let index = 0; index < times; index++) {
+        const tone = audio.createOscillator();
+        const volume = audio.createGain();
+        const start = audio.currentTime + index * 0.45;
+        tone.frequency.value = 880;
+        volume.gain.setValueAtTime(0.0001, start);
+        volume.gain.exponentialRampToValueAtTime(0.4, start + 0.03);
+        volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.35);
+        tone.connect(volume).connect(audio.destination);
+        tone.start(start);
+        tone.stop(start + 0.4);
+      }
+    };
+    if (isOn) document.addEventListener('pointerdown', unlock, { once: true });
+
+    // --- The button ---------------------------------------------------------
+    const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    const button = box?.querySelector<HTMLButtonElement>('[data-alert-on]');
+    const note = box?.querySelector<HTMLElement>('[data-alert-note]');
+    const say = (isPushed: boolean) => {
+      if (!button || !note) return;
+      button.hidden = true;
+      note.hidden = false;
+      note.textContent = isPushed
+        ? 'التنبيه شغّال. هيوصلك إشعار لما دورك يقرب، حتى لو قفلت الصفحة.'
+        : 'التنبيه شغّال. سيب الصفحة دي مفتوحة وهتسمع صوت لما دورك يقرب.';
+    };
+
+    /** Subscribes this browser and hands the subscription to the server. Says whether notifications will arrive. */
+    async function subscribe(): Promise<boolean> {
+      const key = box?.dataset.key;
+      if (!canPush || !key) return false;
+      try {
+        if ((await Notification.requestPermission()) !== 'granted') return false;
+        const worker = await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+        const bytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0));
+        const subscription = (await worker.pushManager.getSubscription()) ?? (await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
+        const parts = subscription.toJSON();
+
+        const body = new FormData();
+        body.set('_action', 'alert');
+        body.set('endpoint', parts.endpoint ?? '');
+        body.set('p256dh', parts.keys?.p256dh ?? '');
+        body.set('auth', parts.keys?.auth ?? '');
+        return (await fetch(location.pathname, { method: 'POST', body })).ok;
+      } catch {
+        return false;
+      }
+    }
+
+    if (box && button) {
+      box.hidden = false;
+      // Already asked for on an earlier visit: say so, and hand the subscription over again in case it changed.
+      if (isOn) {
+        const hadPermission = canPush && Notification.permission === 'granted';
+        say(hadPermission);
+        if (hadPermission) void subscribe().then(say);
+      }
+      button.addEventListener('click', async () => {
+        unlock();
+        button.disabled = true;
+        isOn = true;
+        try {
+          localStorage.setItem(flag, '1');
+        } catch {
+          // Private browsing: the alert still works until the page is closed.
+        }
+        say(await subscribe());
+      });
+    }
+
+    // --- Following the queue ------------------------------------------------
+    const aheadNow = () => {
+      const value = document.querySelector<HTMLElement>('[data-live="queue"]')?.dataset.ahead ?? '';
+      return value === '' ? null : Number(value);
+    };
+
+    if ('follow' in ticket.dataset) {
+      let last = aheadNow();
+
+      const refresh = async () => {
+        if (document.hidden) return;
+        try {
+          const response = await fetch(location.pathname, { headers: { accept: 'text/html' } });
+          if (!response.ok) return;
+          const fresh = new DOMParser().parseFromString(await response.text(), 'text/html');
+          const freshTicket = fresh.querySelector<HTMLElement>('[data-ticket]');
+
+          // A different stage (done, cancelled) changes the whole page.
+          if (!freshTicket || freshTicket.dataset.status !== ticket.dataset.status) return location.reload();
+
+          for (const region of document.querySelectorAll<HTMLElement>('[data-live]')) {
+            const next = fresh.querySelector<HTMLElement>(`[data-live="${region.dataset.live}"]`);
+            if (!next) continue;
+            region.innerHTML = next.innerHTML;
+            if (next.dataset.ahead !== undefined) region.dataset.ahead = next.dataset.ahead;
+          }
+
+          const ahead = aheadNow();
+          if (isOn && ahead !== null && ahead <= NEAR && (last === null || ahead < last)) ring(ahead === 0 ? 3 : 2);
+          last = ahead;
+        } catch {
+          // Offline for a moment: the next round tries again.
+        }
+      };
+
+      setInterval(refresh, 20_000);
+      document.addEventListener('visibilitychange', () => void refresh());
+    }
+  }
+</script>

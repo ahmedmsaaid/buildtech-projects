@@ -118,6 +118,21 @@ create unique index if not exists appointments_slot_taken_by
 create index if not exists appointments_by_day on appointments (clinic_id, day);
 create index if not exists appointments_by_phone on appointments (clinic_id, patient_phone);
 
+-- A visitor's browser that asked to be told when their turn is near (see
+-- alerts.ts). The two flags keep each of the two notifications to one.
+create table if not exists appointment_alerts (
+  endpoint text primary key,
+  clinic_id text not null references clinics (id) on delete cascade,
+  appointment_id text not null references appointments (id) on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  told_near boolean not null default false,
+  told_turn boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists appointment_alerts_by_appointment on appointment_alerts (clinic_id, appointment_id);
+
 -- The clinic's private note about a patient. Patients are known by phone number.
 create table if not exists patient_notes (
   clinic_id text not null references clinics (id) on delete cascade,

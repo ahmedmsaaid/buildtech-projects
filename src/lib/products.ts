@@ -68,6 +68,7 @@ function bookingProduct(named: Named): Product {
       { name: 'services', where: 'clinic_id = $1' },
       { name: 'staff', where: 'clinic_id = $1' },
       { name: 'appointments', where: 'clinic_id = $1' },
+      { name: 'appointment_alerts', where: 'clinic_id = $1' },
       { name: 'patient_notes', where: 'clinic_id = $1' },
     ],
   };

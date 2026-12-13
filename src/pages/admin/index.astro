@@ -17,6 +17,7 @@ import {
   type Appointment,
   type AppointmentStatus,
 } from '../../lib/appointments';
+import { tellQueue } from '../../lib/alerts';
 import { getServices, getStaff } from '../../lib/clinics';
 import { wordsForBooking } from '../../lib/words';
 import { addDays, formatDay, formatMinute, isDay, nowIn, weekdayNames, weekdayOf } from '../../lib/time';
@@ -43,7 +44,11 @@ if (Astro.request.method === 'POST') {
     if (appointmentStatuses.includes(status)) {
       const change = await setAppointmentStatus(clinic.id, id, status);
       if (change === 'slot_taken') problems.push('الميعاد ده اتحجز لحد تاني، فمش هينفع يرجع.');
-      else return Astro.redirect(dayPath);
+      else {
+        // The queue may have moved: tell whoever is now near the front.
+        if (day === today) await tellQueue(clinic, day);
+        return Astro.redirect(dayPath);
+      }
     }
   }
 
