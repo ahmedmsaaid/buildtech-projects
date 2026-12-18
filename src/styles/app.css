@@ -2074,6 +2074,21 @@ button[data-loading] > * {
   opacity: 0;
 }
 
+/* A busy button that says what it is doing keeps its words, with the spinner beside them. */
+button[data-loading='label'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  color: var(--spin, #ffffff) !important;
+}
+
+button[data-loading='label']::after {
+  position: static;
+  flex-shrink: 0;
+  margin: 0;
+}
+
 button[data-loading]::after {
   content: '';
   position: absolute;

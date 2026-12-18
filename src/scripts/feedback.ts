@@ -18,6 +18,11 @@ function release(form: HTMLFormElement): void {
   for (const button of form.querySelectorAll<HTMLButtonElement>('button[data-loading]')) {
     delete button.dataset.loading;
     button.removeAttribute('aria-busy');
+    button.removeAttribute('aria-disabled');
+    if (button.dataset.label !== undefined) {
+      button.innerHTML = button.dataset.label;
+      delete button.dataset.label;
+    }
   }
 }
 
@@ -40,6 +45,13 @@ document.addEventListener('submit', (event) => {
     pressed.style.setProperty('--spin', getComputedStyle(pressed).color);
     pressed.dataset.loading = 'true';
     pressed.setAttribute('aria-busy', 'true');
+    pressed.setAttribute('aria-disabled', 'true');
+    // A button that says what it is doing ("signing you in...") shows those words beside the spinner.
+    if (pressed.dataset.busyLabel) {
+      pressed.dataset.label = pressed.innerHTML;
+      pressed.textContent = pressed.dataset.busyLabel;
+      pressed.dataset.loading = 'label';
+    }
   }
 
   // A form that opens its answer in another tab leaves this page as it is.
@@ -113,7 +125,7 @@ function showResults(): void {
   // step still to do) and is left where it is.
   const found = [
     ...[...document.querySelectorAll('.notice[role="status"]:not(.notice--error):not([data-stay])')].map((message) => ({ message, kind: 'ok' as const })),
-    ...[...document.querySelectorAll('.notice--error[role="alert"]:not([data-stay]), .auth__alert[role="alert"]')].map((message) => ({ message, kind: 'error' as const })),
+    ...[...document.querySelectorAll('.notice--error[role="alert"]:not([data-stay]), .auth__alert[role="alert"]:not([data-stay])')].map((message) => ({ message, kind: 'error' as const })),
   ];
   if (found.length === 0) return;
 

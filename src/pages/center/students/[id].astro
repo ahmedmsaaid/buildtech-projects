@@ -97,7 +97,7 @@ const feeLink = contact
       <section class="card" aria-labelledby="fees-title">
         <div class="card__head">
           <h2 id="fees-title" class="card__title"><Icon name="wallet" />مصاريف {formatMonth(month)}</h2>
-          {owed > 0 && feeLink && <a class="btn btn--sm btn--soft" href={feeLink} target="_blank" rel="noopener"><Icon name="chat" />فكّر ولي الأمر</a>}
+          {owed > 0 && feeLink && <a class="btn btn--sm btn--soft" href={feeLink} target="_blank" rel="noopener noreferrer"><Icon name="chat" />فكّر ولي الأمر</a>}
         </div>
         {
           dues.length === 0 ? (

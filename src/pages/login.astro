@@ -10,6 +10,7 @@ import Base from '../layouts/Base.astro';
 import { getAccountById } from '../lib/accounts';
 import { currentUser, signIn } from '../lib/auth';
 import { productList, products } from '../lib/products';
+import { whatsappLink } from '../lib/contact';
 import { signInLimiter } from '../lib/rate-limit';
 import { text } from '../lib/validate';
 
@@ -24,19 +25,38 @@ if (signedIn && Astro.request.method === 'GET') return Astro.redirect(await dash
 
 let failed = false;
 let limited = false;
+let broken = false;
 let email = '';
+/** What is wrong with each field, in the visitor's language. The page's script says the same before anything is sent. */
+const wrong = { email: '', password: '' };
+const EMAIL_NEEDED = 'اكتب الإيميل.';
+const EMAIL_WRONG = 'الإيميل ده مش صحيح. مثال: name@example.com';
+const PASSWORD_NEEDED = 'اكتب كلمة السر.';
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   email = text(form, 'email', 120);
   const password = typeof form.get('password') === 'string' ? String(form.get('password')) : '';
 
-  limited = signInLimiter.isLimited(Astro.clientAddress);
-  // A customer's own address takes that customer's staff only.
-  const accountId = limited ? null : await signIn(Astro.cookies, email, password, Astro.locals.hostAccount?.slug);
-  if (accountId) return Astro.redirect(await dashboardOf(accountId));
-  failed = !limited;
+  if (email === '') wrong.email = EMAIL_NEEDED;
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) wrong.email = EMAIL_WRONG;
+  if (password === '') wrong.password = PASSWORD_NEEDED;
+
+  if (!wrong.email && !wrong.password) {
+    limited = signInLimiter.isLimited(Astro.clientAddress);
+    try {
+      // A customer's own address takes that customer's staff only.
+      const accountId = limited ? null : await signIn(Astro.cookies, email, password, Astro.locals.hostAccount?.slug);
+      if (accountId) return Astro.redirect(await dashboardOf(accountId));
+      failed = !limited;
+    } catch (error) {
+      // The visitor is told to try again; what went wrong is for the logs only.
+      console.error('Sign-in failed:', error);
+      broken = true;
+    }
+  }
 }
+const forgotLink = whatsappLink('أهلاً، نسيت كلمة السر بتاعة حسابي على BuildTech.');
 
 // On a customer's own address the page is theirs: their name, and no offer to try other products.
 const { hostAccount } = Astro.locals;
@@ -74,21 +94,46 @@ const demoLater = Astro.url.searchParams.get('demo') === 'later';
         <h2 id="signin-title">تسجيل الدخول</h2>
         <p class="auth__dim">{hostAccount ? `لوحة ${hostAccount.name}` : 'ادخل على لوحة نشاطك.'}</p>
 
-        {failed && <p class="auth__alert" role="alert">الإيميل أو كلمة السر غلط.</p>}
-        {limited && <p class="auth__alert" role="alert">محاولات كتير. جرّب تاني بعد عشر دقايق.</p>}
+        {/* These stay in the page (data-stay): a problem signing in has to be read, not caught in passing. */}
+        {failed && <p class="auth__alert" role="alert" data-stay>الإيميل أو كلمة السر غلط.</p>}
+        {limited && <p class="auth__alert" role="alert" data-stay>محاولات كتير. جرّب تاني بعد عشر دقايق.</p>}
+        {broken && <p class="auth__alert" role="alert" data-stay>حصلت مشكلة وإحنا بندخّلك. جرّب تاني.</p>}
 
-        <form method="post">
+        <form method="post" data-signin data-email-needed={EMAIL_NEEDED} data-email-wrong={EMAIL_WRONG} data-password-needed={PASSWORD_NEEDED}>
           <div class="auth__field">
             <label for="email">الإيميل</label>
-            <input id="email" name="email" type="email" value={email} autocomplete="username" dir="ltr" required />
+            <input
+              id="email"
+              name="email"
+              type="email"
+              value={email}
+              autocomplete="username"
+              dir="ltr"
+              required
+              aria-invalid={wrong.email ? 'true' : undefined}
+              aria-describedby={wrong.email ? 'email-error' : undefined}
+            />
+            <p class="auth__error" id="email-error" hidden={!wrong.email}>{wrong.email}</p>
           </div>
           <div class="auth__field">
             <label for="password">كلمة السر</label>
-            <input id="password" name="password" type="password" autocomplete="current-password" dir="ltr" required />
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              dir="ltr"
+              required
+              aria-invalid={wrong.password ? 'true' : undefined}
+              aria-describedby={wrong.password ? 'password-error' : undefined}
+            />
+            <p class="auth__error" id="password-error" hidden={!wrong.password}>{wrong.password}</p>
           </div>
-          <button class="auth__btn auth__btn--main" type="submit">دخول</button>
+          <button class="auth__btn auth__btn--main" type="submit" data-busy-label="جاري تسجيل الدخول...">دخول</button>
         </form>
-        <p class="auth__dim auth__small">نسيت كلمة السر؟ كلّم BuildTech ونعملك واحدة جديدة.</p>
+        <p class="auth__dim auth__small">
+          نسيت كلمة السر؟ <a class="auth__link" href={forgotLink} target="_blank" rel="noopener noreferrer">كلّم BuildTech على واتساب</a> ونعملك واحدة جديدة.
+        </p>
       </section>
 
       {!hostAccount && <section class="auth__card auth__card--try" aria-labelledby="try-title">
@@ -100,7 +145,7 @@ const demoLater = Astro.url.searchParams.get('demo') === 'later';
             productList.map((product) => (
               <form method="post" action="/try">
                 <input type="hidden" name="product" value={product.key} />
-                <button class="auth__btn" type="submit">جرّب {product.customers}</button>
+                <button class="auth__btn" type="submit" data-busy-label="جاري التجهيز...">جرّب {product.customers}</button>
               </form>
             ))
           }
@@ -272,6 +317,37 @@ const demoLater = Astro.url.searchParams.get('demo') === 'later';
     text-align: start;
   }
 
+  .auth__field input[aria-invalid='true'] {
+    border-color: var(--red);
+  }
+
+  /* Not by color alone: the message under the field says what is wrong. */
+  .auth__error {
+    margin: 0;
+    color: var(--red);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .auth__error::before {
+    content: '! ';
+    font-weight: 700;
+  }
+
+  .auth__error[hidden] {
+    display: none;
+  }
+
+  .auth__link {
+    color: var(--paper);
+    font-weight: 600;
+  }
+
+  .auth__link:focus-visible {
+    outline: 3px solid rgb(25 195 125 / 55%);
+    outline-offset: 2px;
+  }
+
   .auth__field input:focus {
     border-color: var(--green);
     box-shadow: 0 0 0 3px rgb(25 195 125 / 25%);
@@ -348,3 +424,51 @@ const demoLater = Astro.url.searchParams.get('demo') === 'later';
     }
   }
 </style>
+
+<script>
+  // Says what is missing in the form's own words, in Arabic, before anything
+  // is sent. Without this script the browser's own check and the server's
+  // (which gives the same messages) still stand.
+  const form = document.querySelector<HTMLFormElement>('[data-signin]');
+
+  if (form) {
+    form.noValidate = true;
+    const words = form.dataset;
+    const problemOf: Record<string, (value: string) => string> = {
+      email: (value) => (value.trim() === '' ? words.emailNeeded! : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? '' : words.emailWrong!),
+      password: (value) => (value === '' ? words.passwordNeeded! : ''),
+    };
+    const fields = [...form.querySelectorAll<HTMLInputElement>('input[name="email"], input[name="password"]')];
+
+    const check = (field: HTMLInputElement): boolean => {
+      const problem = problemOf[field.name](field.value);
+      const note = document.getElementById(`${field.id}-error`);
+      if (note) {
+        note.textContent = problem;
+        note.hidden = problem === '';
+      }
+      if (problem) {
+        field.setAttribute('aria-invalid', 'true');
+        field.setAttribute('aria-describedby', `${field.id}-error`);
+      } else {
+        field.removeAttribute('aria-invalid');
+        field.removeAttribute('aria-describedby');
+      }
+      return problem === '';
+    };
+
+    form.addEventListener('submit', (event) => {
+      const wrong = fields.filter((field) => !check(field));
+      if (wrong.length === 0) return;
+      event.preventDefault();
+      wrong[0].focus();
+    });
+
+    // A message goes the moment its field is put right.
+    for (const field of fields) {
+      field.addEventListener('input', () => {
+        if (field.hasAttribute('aria-invalid')) check(field);
+      });
+    }
+  }
+</script>

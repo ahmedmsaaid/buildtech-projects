@@ -9,6 +9,7 @@
  */
 import Base from '../layouts/Base.astro';
 import { CONTACT_EMAIL, whatsappLink as ask } from '../lib/contact';
+import { products as registry } from '../lib/products';
 import { getBanners, getPlansByProduct, getSiteSettings, getTrialDays, periodLabel, readableOn } from '../lib/site';
 
 const products = [
@@ -130,8 +131,8 @@ const terms = [
         <h1>{settings.heroTitle} {settings.heroHighlight && <span>{settings.heroHighlight}</span>}</h1>
         <p class="lp__lead">{settings.heroLead}</p>
         <div class="lp__actions">
-          <a class="lp__btn lp__btn--main" href={ask('أهلاً، عايز أعرف أكتر عن منتجات BuildTech الجاهزة.')} rel="noopener">كلّمنا على واتساب</a>
-          <a class="lp__btn lp__btn--line" href="#products">جرّب من غير تسجيل</a>
+          <a class="lp__btn lp__btn--main" href={ask('أهلاً، عايز أعرف أكتر عن منتجات BuildTech الجاهزة.')} rel="noopener noreferrer">كلّمنا على واتساب</a>
+          <a class="lp__btn lp__btn--line" href="#products">شوف الأنظمة وجرّبها</a>
         </div>
         <ul class="lp__facts">
           {trialDays > 0 && <li><strong>{trialDays} يوم</strong> تجربة</li>}
@@ -139,8 +140,7 @@ const terms = [
           <li><strong>سعر ثابت</strong> من غير مفاجآت</li>
         </ul>
         </div>
-        {/* Decorative: the headline beside it says what the page is about. */}
-        {settings.heroImageId && <img class="lp__heroimg" src={`/media/${settings.heroImageId}`} alt="" />}
+        {settings.heroImageId && <img class="lp__heroimg" src={`/media/${settings.heroImageId}`} alt="صورة من أنظمة BuildTech الجاهزة" />}
       </section>
 
       {
@@ -150,12 +150,12 @@ const terms = [
             <div class="lp__track" data-track>
               {banners.map((banner, index) => (
                 <article class="lp__banner" data-with-image={banner.image_id ? '' : undefined} aria-label={`${index + 1} من ${banners.length}`}>
-                  {banner.image_id && <img src={`/media/${banner.image_id}`} alt="" loading={index === 0 ? 'eager' : 'lazy'} />}
+                  {banner.image_id && <img src={`/media/${banner.image_id}`} alt={banner.title} loading={index === 0 ? 'eager' : 'lazy'} />}
                   <div class="lp__bannertext">
                     <h2>{banner.title}</h2>
                     {banner.body && <p class="lp__muted">{banner.body}</p>}
                     {banner.link_label && safeLink(banner.link_url) && (
-                      <a class="lp__btn lp__btn--main" href={safeLink(banner.link_url)} rel="noopener">{banner.link_label}</a>
+                      <a class="lp__btn lp__btn--main" href={safeLink(banner.link_url)} rel="noopener noreferrer">{banner.link_label}</a>
                     )}
                   </div>
                 </article>
@@ -203,8 +203,8 @@ const terms = [
                 {/* Starts a private demo for this visitor; see pages/try.ts. */}
                 <form class="lp__actions" method="post" action="/try">
                   <input type="hidden" name="product" value={product.key} />
-                  <button class="lp__btn lp__btn--main" type="submit">جرّبه دلوقتي</button>
-                  <a class="lp__btn lp__btn--line" href={ask(`أهلاً، عايز ${product.name} لنشاطي.`)} rel="noopener">اطلبه لنشاطك</a>
+                  <button class="lp__btn lp__btn--main" type="submit" data-busy-label="جاري تجهيز التجربة...">جرّب نسخة {registry[product.key]?.customers ?? product.name}</button>
+                  <a class="lp__btn lp__btn--line" href={ask(`أهلاً، عايز ${product.name} لنشاطي.`)} rel="noopener noreferrer">اطلبه على واتساب</a>
                 </form>
                 <p class="lp__hint">من غير تسجيل. بتدخل نسخة جاهزة ببيانات تجريبية.</p>
               </article>
@@ -262,7 +262,7 @@ const terms = [
       <section class="lp__cta">
         <h2>نشاطك مش في القايمة؟</h2>
         <p class="lp__muted">قولنا بتشتغل في إيه. النشاطات اللي بتتطلب أكتر بنبنيلها منتج جاهز الأول.</p>
-        <a class="lp__btn lp__btn--main" href={ask('أهلاً، نشاطي مش في القايمة وعايز أسأل عن نظام له.')} rel="noopener">اقترح نشاطك</a>
+        <a class="lp__btn lp__btn--main" href={ask('أهلاً، نشاطي مش في القايمة وعايز أسأل عن نظام له.')} rel="noopener noreferrer">اقترح نشاطك على واتساب</a>
       </section>
     </main>
 
@@ -274,7 +274,7 @@ const terms = [
         </div>
         <nav aria-label="تواصل معانا">
           <p class="lp__foottitle">تواصل معانا</p>
-          <a href={ask('أهلاً، عايز أعرف أكتر عن منتجات BuildTech الجاهزة.')} rel="noopener">واتساب</a>
+          <a href={ask('أهلاً، عايز أعرف أكتر عن منتجات BuildTech الجاهزة.')} rel="noopener noreferrer">واتساب</a>
           <a class="ltr" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </nav>
         <nav aria-label="روابط">
@@ -525,15 +525,15 @@ const terms = [
   .lp__dots {
     display: flex;
     justify-content: center;
-    gap: 0.5rem;
+    gap: 0;
   }
 
   /* A small dot inside a finger-sized button. */
   .lp__dot {
     display: grid;
     place-items: center;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: 2.5rem;
+    height: 2.5rem;
     padding: 0;
     border: 0;
     background: transparent;

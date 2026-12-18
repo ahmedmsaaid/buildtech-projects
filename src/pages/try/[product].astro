@@ -12,9 +12,16 @@ const key = Astro.params.product ?? '';
 // Demos are BuildTech's offer; a customer's own address has only that customer on it.
 if (Astro.locals.hostAccount || !isDemoProduct(key) || !products[key]) return Astro.redirect('/login');
 const product = products[key];
+// Set by pages/try.ts when the demo could not be made, or when this visitor has made several already.
+const failed = Astro.url.searchParams.has('failed');
+const later = Astro.url.searchParams.has('later');
 ---
 
-<Base title={`جرّب ${product.customers} · BuildTech`} accent="#19c37d" isPrivate>
+<Base
+  title={`تجربة نظام ${product.customers} مجاناً · BuildTech`}
+  description={`جرّب نظام ${product.customers} من BuildTech دلوقتي من غير تسجيل: نسخة كاملة ببيانات تجريبية، بتاعتك لوحدك لمدة 24 ساعة.`}
+  accent="#19c37d"
+>
   <main class="start">
     <a class="start__logo" href="/" aria-label="BuildTech">
       <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true">
@@ -35,9 +42,11 @@ const product = products[key];
         <li>نسخة كاملة فيها بيانات تجريبية</li>
         <li>بتاعتك لوحدك، وبتتمسح بعد 24 ساعة</li>
       </ul>
+      {failed && <p class="start__alert" role="alert">ما قدرناش نجهّز النسخة التجريبية دلوقتي. جرّب تاني بعد شوية.</p>}
+      {later && <p class="start__alert" role="alert">جرّبت كذا مرة قريب. استنى شوية وجرّب تاني.</p>}
       <form method="post" action="/try">
         <input type="hidden" name="product" value={product.key} />
-        <button class="start__btn" type="submit">ابدأ التجربة</button>
+        <button class="start__btn" type="submit" data-busy-label="جاري تجهيز التجربة...">ابدأ التجربة</button>
       </form>
       <p class="start__dim">عندك حساب؟ <a href="/login">سجّل دخولك</a></p>
     </section>
@@ -142,6 +151,16 @@ const product = products[key];
     font: inherit;
     font-weight: 700;
     cursor: pointer;
+  }
+
+  .start__alert {
+    margin: 0;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid rgb(255 138 128 / 40%);
+    border-radius: 0.5rem;
+    background: rgb(255 138 128 / 10%);
+    color: #ff8a80;
+    font-weight: 600;
   }
 
   .start__btn:focus-visible {

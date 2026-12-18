@@ -69,7 +69,7 @@ const isCurrent = (href: string) => (href === home ? path === href : path.starts
       </nav>
 
       <div class="side__foot">
-        <a class="btn btn--soft btn--sm" href={`/${account.slug}`} target="_blank" rel="noopener">
+        <a class="btn btn--soft btn--sm" href={`/${account.slug}`} target="_blank" rel="noopener noreferrer">
           <Icon name="external" />
           <span>{product.publicPage}</span>
         </a>
@@ -98,7 +98,7 @@ const isCurrent = (href: string) => (href === home ? path === href : path.starts
             <span>
               <strong>دي نسخة تجريبية.</strong> البيانات مش حقيقية، جرّب براحتك. بتتمسح بعد {demoHoursLeft(account.demo_expires_at)} ساعة.
             </span>
-            <a class="btn btn--sm btn--primary" href={demoAsk} rel="noopener">عايز النظام لنشاطي</a>
+            <a class="btn btn--sm btn--primary" href={demoAsk} rel="noopener noreferrer">عايز النظام لنشاطي</a>
           </div>
         )
       }

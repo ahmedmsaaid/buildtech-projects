@@ -86,7 +86,7 @@ function chatLink(order: StoreOrder): string {
                 <input type="hidden" name="status" value={nextStatus[order.status]} />
                 <button class="btn btn--primary btn--block" type="submit">{actions[order.status]}</button>
               </form>
-              <a class="btn btn--soft" href={chatLink(order)} target="_blank" rel="noopener" aria-label={`كلّم ${order.customer_name} واتساب`}><Icon name="chat" /></a>
+              <a class="btn btn--soft" href={chatLink(order)} target="_blank" rel="noopener noreferrer" aria-label={`كلّم ${order.customer_name} واتساب`}><Icon name="chat" /></a>
               <form method="post">
                 <input type="hidden" name="id" value={order.id} />
                 <input type="hidden" name="status" value="cancelled" />

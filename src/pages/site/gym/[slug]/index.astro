@@ -51,11 +51,11 @@ const initial = gym.name.trim().charAt(0);
       </div>
       <div class="hero__meta">
         {gym.map_url && (
-          <a class="chip" href={gym.map_url} target="_blank" rel="noopener"><Icon name="pin" />الموقع على الخريطة</a>
+          <a class="chip" href={gym.map_url} target="_blank" rel="noopener noreferrer"><Icon name="pin" />الموقع على الخريطة</a>
         )}
         {gym.address && (
           gym.map_url ? (
-            <a class="chip" href={gym.map_url} target="_blank" rel="noopener"><Icon name="pin" />{gym.address}</a>
+            <a class="chip" href={gym.map_url} target="_blank" rel="noopener noreferrer"><Icon name="pin" />{gym.address}</a>
           ) : (
             <span class="chip"><Icon name="pin" />{gym.address}</span>
           )
@@ -85,7 +85,7 @@ const initial = gym.name.trim().charAt(0);
                         <span class="block muted small">{lengthOf(plan.days)}</span>
                       </span>
                       {plan.price > 0 && <strong class="plans__price">{plan.price} ج</strong>}
-                      {joinLink(plan.name) && <a class="btn btn--sm btn--primary" href={joinLink(plan.name)} target="_blank" rel="noopener">اشترك</a>}
+                      {joinLink(plan.name) && <a class="btn btn--sm btn--primary" href={joinLink(plan.name)} target="_blank" rel="noopener noreferrer">اشترك</a>}
                     </li>
                   ))}
                 </ul>

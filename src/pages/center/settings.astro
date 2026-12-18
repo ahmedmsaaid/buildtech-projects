@@ -57,7 +57,7 @@ const groups = await getGroups(center.id, { includeRetired: true });
 ---
 
 <Center title="الإعدادات" subtitle="بيانات السنتر والمجموعات والمصاريف">
-  <a slot="actions" class="btn btn--sm btn--soft" href={`/${center.slug}`} target="_blank" rel="noopener"><Icon name="external" />صفحة السنتر</a>
+  <a slot="actions" class="btn btn--sm btn--soft" href={`/${center.slug}`} target="_blank" rel="noopener noreferrer"><Icon name="external" />صفحة السنتر</a>
 
   {saved && <p class="notice" role="status"><Icon name="check" />اتحفظ.</p>}
   {

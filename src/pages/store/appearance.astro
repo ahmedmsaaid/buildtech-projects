@@ -15,7 +15,7 @@ if (Astro.request.method === 'POST') {
 ---
 
 <Store title="المظهر" subtitle="شكل المتجر واللوحة: الألوان والخط والأشكال">
-  <a slot="actions" class="btn btn--sm btn--soft" href={`/${store.slug}`} target="_blank" rel="noopener"><Icon name="external" />افتح المتجر</a>
+  <a slot="actions" class="btn btn--sm btn--soft" href={`/${store.slug}`} target="_blank" rel="noopener noreferrer"><Icon name="external" />افتح المتجر</a>
 
   {Astro.url.searchParams.has('saved') && <p class="notice" role="status"><Icon name="check" />الشكل اتحفظ واتطبّق على المتجر واللوحة.</p>}
   {problem && <p class="notice notice--error" role="alert"><Icon name="ban" />{problem}</p>}

@@ -123,7 +123,7 @@ const headline: Record<typeof appointment.status, string> = {
             <>
               <dt>العنوان</dt>
               <dd>
-                {clinic.map_url ? <a href={clinic.map_url} target="_blank" rel="noopener">{clinic.address}</a> : clinic.address}
+                {clinic.map_url ? <a href={clinic.map_url} target="_blank" rel="noopener noreferrer">{clinic.address}</a> : clinic.address}
               </dd>
             </>
           )}
@@ -137,7 +137,7 @@ const headline: Record<typeof appointment.status, string> = {
             <div class="row">
               <a class="btn btn--soft" href={`${here}.ics`}><Icon name="calendar" />ضيفه للتقويم</a>
               {clinicWhatsapp && (
-                <a class="btn" href={`https://wa.me/${whatsappNumber(clinicWhatsapp)}?text=${encodeURIComponent(changeMessage)}`} rel="noopener">
+                <a class="btn" href={`https://wa.me/${whatsappNumber(clinicWhatsapp)}?text=${encodeURIComponent(changeMessage)}`} rel="noopener noreferrer">
                   <Icon name="chat" />غيّر الميعاد
                 </a>
               )}

@@ -124,7 +124,7 @@ function absenceLink(name: string, phone: string): string {
                         <a href={`/center/students/${row.student_id}`}>{row.name}</a>
                       </span>
                       {row.parent_phone && (
-                        <a class="btn btn--sm btn--soft" href={absenceLink(row.name, row.parent_phone)} target="_blank" rel="noopener"><Icon name="chat" />بلّغ ولي الأمر</a>
+                        <a class="btn btn--sm btn--soft" href={absenceLink(row.name, row.parent_phone)} target="_blank" rel="noopener noreferrer"><Icon name="chat" />بلّغ ولي الأمر</a>
                       )}
                     </li>
                   ))}

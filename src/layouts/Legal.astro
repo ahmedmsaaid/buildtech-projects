@@ -37,7 +37,7 @@ const { title, description, updated } = Astro.props;
       <p class="legal__dim">آخر تحديث: <span dir="ltr">{updated}</span></p>
       <slot />
       <p class="legal__dim">
-        عندك سؤال؟ كلّمنا على <a href={whatsappLink('أهلاً، عندي سؤال عن الشروط أو الخصوصية.')} rel="noopener">واتساب</a> أو على
+        عندك سؤال؟ كلّمنا على <a href={whatsappLink('أهلاً، عندي سؤال عن الشروط أو الخصوصية.')} rel="noopener noreferrer">واتساب</a> أو على
         <a class="ltr" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
       </p>
     </main>

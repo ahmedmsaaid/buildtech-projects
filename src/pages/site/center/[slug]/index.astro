@@ -55,11 +55,11 @@ for (const student of students) {
       </div>
       <div class="hero__meta">
         {center.map_url && (
-          <a class="chip" href={center.map_url} target="_blank" rel="noopener"><Icon name="pin" />الموقع على الخريطة</a>
+          <a class="chip" href={center.map_url} target="_blank" rel="noopener noreferrer"><Icon name="pin" />الموقع على الخريطة</a>
         )}
         {center.address && (
           center.map_url ? (
-            <a class="chip" href={center.map_url} target="_blank" rel="noopener"><Icon name="pin" />{center.address}</a>
+            <a class="chip" href={center.map_url} target="_blank" rel="noopener noreferrer"><Icon name="pin" />{center.address}</a>
           ) : (
             <span class="chip"><Icon name="pin" />{center.address}</span>
           )
@@ -89,7 +89,7 @@ for (const student of students) {
                         <span class="block muted small">{[group.teacher, group.schedule].filter(Boolean).join(' · ')}</span>
                       </span>
                       {group.fee > 0 && <strong class="groups__fee">{group.fee} ج <small>في الشهر</small></strong>}
-                      {joinLink(group.name) && <a class="btn btn--sm btn--primary" href={joinLink(group.name)} target="_blank" rel="noopener">احجز</a>}
+                      {joinLink(group.name) && <a class="btn btn--sm btn--primary" href={joinLink(group.name)} target="_blank" rel="noopener noreferrer">احجز</a>}
                     </li>
                   ))}
                 </ul>

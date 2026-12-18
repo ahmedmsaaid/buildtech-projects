@@ -98,7 +98,7 @@ function remindLink(due: (typeof dues)[number]): string {
                         <input class="auto" name="amount" type="number" value={due.fee - due.paid} min="1" aria-label={`المبلغ المدفوع من ${due.student_name}`} required />
                         <button class="btn btn--sm btn--primary" type="submit">دفع</button>
                       </form>
-                      {due.parent_phone && <a class="btn btn--sm btn--soft" href={remindLink(due)} target="_blank" rel="noopener"><Icon name="chat" />فكّره</a>}
+                      {due.parent_phone && <a class="btn btn--sm btn--soft" href={remindLink(due)} target="_blank" rel="noopener noreferrer"><Icon name="chat" />فكّره</a>}
                     </div>
                   </td>
                 )}

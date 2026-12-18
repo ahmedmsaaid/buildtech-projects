@@ -121,7 +121,7 @@ const weekFromSaturday = [6, 0, 1, 2, 3, 4, 5].map((weekday) => week[weekday]);
 
 <Admin title="الإعدادات" subtitle={w.settingsSubtitle}>
   <Fragment slot="actions">
-    <a class="btn btn--sm btn--soft" href={`/${clinic.slug}`} target="_blank" rel="noopener"><Icon name="external" />صفحة الحجز</a>
+    <a class="btn btn--sm btn--soft" href={`/${clinic.slug}`} target="_blank" rel="noopener noreferrer"><Icon name="external" />صفحة الحجز</a>
     <form method="post" action="/logout">
       <button class="btn btn--sm" type="submit"><Icon name="logout" />خروج</button>
     </form>

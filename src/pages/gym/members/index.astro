@@ -38,7 +38,14 @@ if (Astro.request.method === 'POST') {
 const search = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 60);
 const filter = Astro.url.searchParams.get('standing') ?? '';
 const members = (await getMembers(gym.id, search)).map((member) => ({ member, standing: standingOf(member, today) }));
-const shown = filter ? members.filter((entry) => entry.standing === filter) : members;
+const matching = filter ? members.filter((entry) => entry.standing === filter) : members;
+// A long list comes a page at a time.
+const PER_PAGE = 50;
+const pages = Math.max(1, Math.ceil(matching.length / PER_PAGE));
+const page = Math.min(pages, Math.max(1, Number(Astro.url.searchParams.get('page')) || 1));
+const shown = matching.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+/** The icon that goes with each standing, so it is never told by color alone. */
+const standingIcon = { active: 'check', expiring: 'hourglass', expired: 'ban', none: 'x' } as const;
 const countOf = (standing: Standing) => members.filter((entry) => entry.standing === standing).length;
 const standings: Standing[] = ['active', 'expiring', 'expired', 'none'];
 /** A link to this page that keeps the search. */
@@ -47,6 +54,11 @@ const link = (standing: string) => {
   return `/gym/members${params.size ? `?${params}` : ''}`;
 };
 const withoutSearch = filter ? `/gym/members?standing=${filter}` : '/gym/members';
+/** A link to another page of the same search and filter. */
+const pageLink = (number: number) => {
+  const params = new URLSearchParams(Object.entries({ q: search, standing: filter, page: number > 1 ? String(number) : '' }).filter(([, value]) => value));
+  return `/gym/members${params.size ? `?${params}` : ''}`;
+};
 ---
 
 <Gym title="الأعضاء" subtitle={`${members.length} عضو${search ? ' في نتيجة البحث' : ''}`}>
@@ -103,13 +115,20 @@ const withoutSearch = filter ? `/gym/members?standing=${filter}` : '/gym/members
                     </a>
                   </td>
                   <td data-label="الموبايل"><span class="ltr">{member.phone}</span></td>
-                  <td data-label="الاشتراك"><span class="badge" data-status={standingTone[standing]}>{standingLabels[standing]}</span></td>
+                  <td data-label="الاشتراك"><span class="badge" data-status={standingTone[standing]}><Icon name={standingIcon[standing]} />{standingLabels[standing]}</span></td>
                   <td data-label="ينتهي">{member.ends_on ? `${formatShortDay(member.ends_on)}${daysLeft(member, today) > 0 ? ` · باقي ${daysLeft(member, today)} يوم` : ''}` : '·'}</td>
                   <td data-label="آخر حضور">{member.last_visit ? formatShortDay(member.last_visit) : '·'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {pages > 1 && (
+            <nav class="row pager" aria-label="صفحات الأعضاء">
+              {page > 1 ? <a class="btn btn--sm" href={pageLink(page - 1)}>السابق</a> : <span class="btn btn--sm" aria-disabled="true">السابق</span>}
+              <span class="muted small">صفحة {page} من {pages}</span>
+              {page < pages ? <a class="btn btn--sm" href={pageLink(page + 1)}>التالي</a> : <span class="btn btn--sm" aria-disabled="true">التالي</span>}
+            </nav>
+          )}
         </div>
       )
     }
@@ -141,3 +160,15 @@ const withoutSearch = filter ? `/gym/members?standing=${filter}` : '/gym/members
     </form>
   </div>
 </Gym>
+
+<style>
+  .pager {
+    justify-content: center;
+    padding-block-start: var(--s3);
+  }
+
+  .pager [aria-disabled='true'] {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+</style>

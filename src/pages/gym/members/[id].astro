@@ -154,7 +154,7 @@ const hello = `https://wa.me/${whatsappNumber(member.phone)}?text=${encodeURICom
           <input type="hidden" name="_action" value="checkin" />
           <button class="btn btn--block btn--soft" type="submit" disabled={cameToday}><Icon name="check" />{cameToday ? 'مسجّل حضوره النهارده' : 'سجّل حضوره دلوقتي'}</button>
         </form>
-        <a class="btn btn--block" href={hello} target="_blank" rel="noopener"><Icon name="chat" />كلّمه واتساب</a>
+        <a class="btn btn--block" href={hello} target="_blank" rel="noopener noreferrer"><Icon name="chat" />كلّمه واتساب</a>
         <a class="btn btn--block btn--ghost ltr" href={`tel:${member.phone}`}><Icon name="phone" />{member.phone}</a>
       </section>
 

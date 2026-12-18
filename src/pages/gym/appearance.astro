@@ -15,7 +15,7 @@ if (Astro.request.method === 'POST') {
 ---
 
 <Gym title="المظهر" subtitle="شكل صفحة الجيم واللوحة: الألوان والخط والأشكال">
-  <a slot="actions" class="btn btn--sm btn--soft" href={`/${gym.slug}`} target="_blank" rel="noopener"><Icon name="external" />افتح صفحة الجيم</a>
+  <a slot="actions" class="btn btn--sm btn--soft" href={`/${gym.slug}`} target="_blank" rel="noopener noreferrer"><Icon name="external" />افتح صفحة الجيم</a>
 
   {Astro.url.searchParams.has('saved') && <p class="notice" role="status"><Icon name="check" />الشكل اتحفظ واتطبّق على صفحة الجيم واللوحة.</p>}
   {problem && <p class="notice notice--error" role="alert"><Icon name="ban" />{problem}</p>}

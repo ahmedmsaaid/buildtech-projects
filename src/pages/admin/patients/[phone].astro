@@ -32,7 +32,7 @@ const saved = Astro.url.searchParams.has('saved');
   <Fragment slot="actions">
     <a class="btn btn--sm btn--ghost" href="/admin/patients">كل {w.clients}</a>
     <a class="btn btn--sm ltr" href={`tel:${phone}`}><Icon name="phone" />{phone}</a>
-    <a class="btn btn--sm btn--soft" href={`https://wa.me/${whatsappNumber(phone)}`} target="_blank" rel="noopener"><Icon name="chat" />واتساب</a>
+    <a class="btn btn--sm btn--soft" href={`https://wa.me/${whatsappNumber(phone)}`} target="_blank" rel="noopener noreferrer"><Icon name="chat" />واتساب</a>
   </Fragment>
 
   {saved && <p class="notice" role="status"><Icon name="check" />الملاحظة اتحفظت.</p>}

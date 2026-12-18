@@ -70,11 +70,11 @@ if (Astro.request.method === 'POST' && canOrder) {
       </div>
       <div class="hero__meta">
         {store.map_url && (
-          <a class="chip" href={store.map_url} target="_blank" rel="noopener"><Icon name="pin" />الموقع على الخريطة</a>
+          <a class="chip" href={store.map_url} target="_blank" rel="noopener noreferrer"><Icon name="pin" />الموقع على الخريطة</a>
         )}
         {store.address && (
           store.map_url ? (
-            <a class="chip" href={store.map_url} target="_blank" rel="noopener"><Icon name="pin" />{store.address}</a>
+            <a class="chip" href={store.map_url} target="_blank" rel="noopener noreferrer"><Icon name="pin" />{store.address}</a>
           ) : (
             <span class="chip"><Icon name="pin" />{store.address}</span>
           )

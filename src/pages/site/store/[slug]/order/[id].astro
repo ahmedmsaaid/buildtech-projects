@@ -30,7 +30,7 @@ const isNew = order.status === 'new';
       <span class="badge" data-status={orderStatusTone[order.status]}>{orderStatusLabels[order.status]}</span>
       {
         isNew && sendLink && (
-          <a class="btn btn--primary btn--block" href={sendLink} target="_blank" rel="noopener"><Icon name="chat" />ابعت الطلب على واتساب</a>
+          <a class="btn btn--primary btn--block" href={sendLink} target="_blank" rel="noopener noreferrer"><Icon name="chat" />ابعت الطلب على واتساب</a>
         )
       }
     </section>

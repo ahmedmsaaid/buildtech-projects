@@ -44,6 +44,13 @@ const expiring = withStanding.filter((entry) => entry.standing === 'expiring');
 const lapsed = withStanding.filter((entry) => entry.standing === 'expired' && entry.member.ends_on! >= formatLapse(today));
 const enteredMember = entered ? members.find((member) => member.id === entered) : undefined;
 
+// Each list shows its first few; "show all" opens the rest, so the day's page stays one screen long.
+const SHORT = 8;
+const opened = Astro.url.searchParams.get('all');
+const renewals = [...expiring, ...lapsed];
+const shownRenewals = opened === 'renew' ? renewals : renewals.slice(0, SHORT);
+const shownVisits = opened === 'visits' ? visits : visits.slice(0, SHORT);
+
 function formatLapse(day: string): string {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - 14);
@@ -81,6 +88,11 @@ function renewLink(name: string, phone: string, endsOn: string, ended: boolean):
     <p class="hint">اللي اشتراكه منتهي مش بيتسجّل حضوره، وبيظهرلك تاريخ انتهاء اشتراكه.</p>
   </section>
 
+  <form class="row" method="get" action="/gym/members" role="search">
+    <input class="grow" name="q" type="search" placeholder="ابحث عن عضو بالاسم أو الموبايل أو رقم العضوية" aria-label="بحث في الأعضاء" />
+    <button class="btn" type="submit"><Icon name="users" />ابحث</button>
+  </form>
+
   <div class="stats">
     <p class="stat"><span class="stat__icon" data-tone="ok"><Icon name="check" /></span><span><strong>{visits.length}</strong><span>حضروا النهارده</span></span></p>
     <p class="stat"><span class="stat__icon"><Icon name="users" /></span><span><strong>{running.length}</strong><span>اشتراك ساري</span></span></p>
@@ -92,14 +104,15 @@ function renewLink(name: string, phone: string, endsOn: string, ended: boolean):
     <section class="card" aria-labelledby="renew-title">
       <div class="card__head">
         <h2 id="renew-title" class="card__title"><Icon name="hourglass" />محتاجين تجديد</h2>
-        <span class="muted small">{expiring.length + lapsed.length} عضو</span>
+        <span class="muted small">{renewals.length} عضو</span>
       </div>
+      <p class="hint">اللي اشتراكه بينتهي خلال أسبوع، أو انتهى من أقل من أسبوعين. كلّمهم عشان يجدّدوا.</p>
       {
-        expiring.length + lapsed.length === 0 ? (
+        renewals.length === 0 ? (
           <p class="muted">مفيش اشتراكات قرّبت تنتهي. اللي فاضله أسبوع أو أقل هيظهر هنا.</p>
         ) : (
           <ul class="queue">
-            {[...expiring, ...lapsed].map(({ member, standing }) => (
+            {shownRenewals.map(({ member, standing }) => (
               <li>
                 <span class="grow">
                   <a href={`/gym/members/${member.id}`}><strong>{member.name}</strong></a>
@@ -107,8 +120,8 @@ function renewLink(name: string, phone: string, endsOn: string, ended: boolean):
                     {standing === 'expired' ? `انتهى ${formatShortDay(member.ends_on!)}` : `باقي ${daysLeft(member, today)} يوم · ينتهي ${formatShortDay(member.ends_on!)}`}
                   </span>
                 </span>
-                <span class="badge" data-status={standing === 'expired' ? 'no_show' : 'arrived'}>{standing === 'expired' ? 'منتهي' : 'قرّب'}</span>
-                <a class="btn btn--sm btn--soft" href={renewLink(member.name, member.phone, member.ends_on!, standing === 'expired')} target="_blank" rel="noopener">
+                <span class="badge" data-status={standing === 'expired' ? 'no_show' : 'arrived'}><Icon name={standing === 'expired' ? 'ban' : 'hourglass'} />{standing === 'expired' ? 'منتهي' : 'قرّب'}</span>
+                <a class="btn btn--sm btn--soft" href={renewLink(member.name, member.phone, member.ends_on!, standing === 'expired')} target="_blank" rel="noopener noreferrer">
                   <Icon name="chat" />فكّره
                 </a>
               </li>
@@ -116,6 +129,7 @@ function renewLink(name: string, phone: string, endsOn: string, ended: boolean):
           </ul>
         )
       }
+      {renewals.length > shownRenewals.length && <a class="btn btn--sm btn--ghost" href="/gym?all=renew#renew-title">عرض الكل ({renewals.length})</a>}
     </section>
 
     <section class="card board__side" aria-labelledby="visits-title">
@@ -123,12 +137,13 @@ function renewLink(name: string, phone: string, endsOn: string, ended: boolean):
         <h2 id="visits-title" class="card__title"><Icon name="clock" />حضور النهارده</h2>
         <span class="badge" data-status="done">{visits.length}</span>
       </div>
+      <p class="hint">اللي سجّلوا دخولهم النهارده، الأحدث فوق.</p>
       {
         visits.length === 0 ? (
           <p class="muted small">لسه محدش سجّل حضوره النهارده.</p>
         ) : (
           <ul class="queue">
-            {visits.map((visit) => (
+            {shownVisits.map((visit) => (
               <li>
                 <span class="queue__place">{visit.number}</span>
                 <span class="grow">
@@ -140,6 +155,19 @@ function renewLink(name: string, phone: string, endsOn: string, ended: boolean):
           </ul>
         )
       }
+      {visits.length > shownVisits.length && <a class="btn btn--sm btn--ghost" href="/gym?all=visits#visits-title">عرض الكل ({visits.length})</a>}
     </section>
   </div>
 </Gym>
+
+<style>
+  /* On a narrow phone the reminder button drops under the name instead of being squeezed off the card. */
+  .queue li {
+    flex-wrap: wrap;
+  }
+
+  .queue li .grow {
+    flex: 1 1 0;
+    min-width: 5.5rem;
+  }
+</style>

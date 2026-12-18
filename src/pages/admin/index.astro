@@ -243,7 +243,7 @@ function reminderLink(appointment: Appointment): string {
                           </form>
                         ))}
                         {appointment.status === 'booked' && (
-                          <a class="btn btn--sm btn--soft" href={reminderLink(appointment)} target="_blank" rel="noopener"><Icon name="chat" />فكّره</a>
+                          <a class="btn btn--sm btn--soft" href={reminderLink(appointment)} target="_blank" rel="noopener noreferrer"><Icon name="chat" />فكّره</a>
                         )}
                         <a class="btn btn--sm btn--ghost ltr" href={`tel:${appointment.patient_phone}`}><Icon name="phone" />{appointment.patient_phone}</a>
                       </div>

@@ -13,7 +13,13 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress, redirect
 
   const product = (await request.formData()).get('product');
   if (!isDemoProduct(product)) return redirect('/');
-  if (demoLimiter.isLimited(clientAddress)) return redirect('/login?demo=later');
+  if (demoLimiter.isLimited(clientAddress)) return redirect(`/try/${product}?later`);
 
-  return redirect(await startDemo(product, cookies));
+  try {
+    return redirect(await startDemo(product, cookies));
+  } catch (error) {
+    // The visitor is asked to try again; the reference ties their moment to this line in the logs.
+    console.error(`Demo ${product} could not be started [${Date.now().toString(36)}]:`, error);
+    return redirect(`/try/${product}?failed`);
+  }
 };
