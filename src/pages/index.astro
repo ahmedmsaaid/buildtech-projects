@@ -140,7 +140,7 @@ const terms = [
           <li><strong>سعر ثابت</strong> من غير مفاجآت</li>
         </ul>
         </div>
-        {settings.heroImageId && <img class="lp__heroimg" src={`/media/${settings.heroImageId}`} alt="صورة من أنظمة BuildTech الجاهزة" />}
+        {settings.heroImageId && <img class="lp__heroimg" src={`/media/${settings.heroImageId}`} alt="صورة من أنظمة BuildTech الجاهزة" decoding="async" />}
       </section>
 
       {
@@ -150,7 +150,7 @@ const terms = [
             <div class="lp__track" data-track>
               {banners.map((banner, index) => (
                 <article class="lp__banner" data-with-image={banner.image_id ? '' : undefined} aria-label={`${index + 1} من ${banners.length}`}>
-                  {banner.image_id && <img src={`/media/${banner.image_id}`} alt={banner.title} loading={index === 0 ? 'eager' : 'lazy'} />}
+                  {banner.image_id && <img src={`/media/${banner.image_id}`} alt={banner.title} loading={index === 0 ? 'eager' : 'lazy'} decoding="async" />}
                   <div class="lp__bannertext">
                     <h2>{banner.title}</h2>
                     {banner.body && <p class="lp__muted">{banner.body}</p>}
@@ -337,10 +337,20 @@ const terms = [
     carousel.addEventListener('touchstart', hold, { passive: true });
     carousel.addEventListener('touchend', () => setTimeout(release, 4000), { passive: true });
 
+    // Rolling waits until the page has finished loading and the banners are
+    // on screen: moving pictures nobody is looking at only slows the page down.
+    let inView = false;
+    new IntersectionObserver(([entry]) => (inView = entry.isIntersecting), { threshold: 0.5 }).observe(carousel);
+
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setInterval(() => {
-        if (!held && !document.hidden) show(showing + 1);
-      }, ROLL_EVERY_MS);
+      const start = () =>
+        setTimeout(() => {
+          setInterval(() => {
+            if (!held && inView && !document.hidden) show(showing + 1);
+          }, ROLL_EVERY_MS);
+        }, ROLL_EVERY_MS);
+      if (document.readyState === 'complete') start();
+      else addEventListener('load', start, { once: true });
     }
   }
 </script>
