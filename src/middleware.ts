@@ -8,14 +8,14 @@
  *
  * The platform owner's dashboard is a separate project with its own sign-in.
  */
-import { defineMiddleware } from 'astro:middleware';
+import { defineMiddleware, sequence } from 'astro:middleware';
 import { getAccountById, getAccountOnHost } from './lib/accounts';
 import { currentUser } from './lib/auth';
 import { productList, products } from './lib/products';
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
-export const onRequest = defineMiddleware(async (context, next) => {
+const guard = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
 
   // The address the visitor typed. Behind the host's proxy it arrives in the
@@ -51,3 +51,25 @@ export const onRequest = defineMiddleware(async (context, next) => {
   await own.load(context.locals, account.id);
   return next();
 });
+
+/**
+ * Tells the browser how to treat every page: never show it inside another
+ * site's frame (a dashboard hidden under a fake button is how clicks get
+ * stolen), never guess a file's type, and never pass a dashboard's address
+ * on to another site. The appearance editor frames the customer's own page,
+ * which is on this site, so that still works.
+ */
+const safely = defineMiddleware(async (_context, next) => {
+  const response = await next();
+  try {
+    response.headers.set('x-frame-options', 'SAMEORIGIN');
+    response.headers.set('content-security-policy', "frame-ancestors 'self'");
+    response.headers.set('x-content-type-options', 'nosniff');
+    response.headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+  } catch {
+    // A response whose headers are sealed goes out as it is.
+  }
+  return response;
+});
+
+export const onRequest = sequence(safely, guard);
