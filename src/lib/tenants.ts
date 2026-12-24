@@ -49,7 +49,8 @@ export function sealLink(link: string): string {
   return ['v1', iv, cipher.getAuthTag(), sealed].map((part) => (typeof part === 'string' ? part : part.toString('base64url'))).join('.');
 }
 
-function openLink(stored: string): string {
+/** Reads a stored link back. Only for moving a customer from one database of theirs to another. */
+export function openLink(stored: string): string {
   const [version, iv, tag, sealed] = stored.split('.');
   if (version !== 'v1' || !iv || !tag || !sealed) throw new Error('A stored database link is not in a known form.');
   const decipher = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'));
